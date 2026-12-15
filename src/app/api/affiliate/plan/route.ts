@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
     );
     const course = result.items[0];
     const plan = course?.planInfo?.find((p) => String(p.planId) === planId);
-    const stock = plan?.calInfo.find((c) => c.playDate === playDate);
+    const stock = plan?.calInfo?.find((c) => c.playDate === playDate);
     if (!stock) {
       return NextResponse.json(
         { status: "error", message: "この日のプランが見つかりませんでした" },

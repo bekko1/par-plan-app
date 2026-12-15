@@ -35,8 +35,10 @@ export function toPlanRow(
   // 該当プレー日のcalInfo)を入れる。詳細な在庫はplans jsonbの中を見れば追える。
   // planInfo が無いコース（その日にプランなし等）が来ても落ちないようにする。
   const planInfo = course.planInfo ?? [];
+  // calInfo が無いプラン（在庫情報なし）が混ざっていても落ちないようにする。
+  // Array.isArray で確認し、無ければ空配列として扱う。
   const allStocks = planInfo.flatMap((plan) =>
-    plan.calInfo
+    (Array.isArray(plan?.calInfo) ? plan.calInfo : [])
       .filter((stock) => stock.playDate === playDate)
       .map((stock) => ({ plan, stock }))
   );

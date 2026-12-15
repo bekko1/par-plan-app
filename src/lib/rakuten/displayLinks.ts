@@ -56,7 +56,7 @@ export async function getAffiliatePlanUrls(
   if (!course) return [];
 
   return (course.planInfo ?? []).flatMap((plan) =>
-    plan.calInfo.map((stock) => ({
+    (Array.isArray(plan?.calInfo) ? plan.calInfo : []).map((stock) => ({
       pc: stock.reservePageUrlPC,
       mobile: stock.reservePageUrlMobile,
     }))
