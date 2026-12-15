@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getFreshPlans, upsertPlans } from "@/lib/db/golfPlansDailyRepo";
+import {
+  getFreshPlans,
+  toPlanRow,
+  upsertPlans,
+} from "@/lib/db/golfPlansDailyRepo";
 import { searchPlans } from "@/lib/rakuten/planSearch";
+import { isSupabaseConfigured } from "@/lib/supabase/server";
 
 /**
  * cache_design_draft.md 4節 手順4。未キャッシュ/TTL切れのIDのみ最大30件ずつ
@@ -26,6 +31,23 @@ export async function GET(req: NextRequest) {
     .filter((n) => !Number.isNaN(n));
 
   try {
+    // Supabase未構成の場合はキャッシュを介さずGORA APIを直接呼ぶ。
+    // /api/courses/search と同じフォールバック方針(キャッシュなしでも検索できる)。
+    // Supabase構成済みの場合は下記の既存フロー(キャッシュ優先)をそのまま使う。
+    if (!isSupabaseConfigured()) {
+      const result = await searchPlans({ golfCourseIds, playDate });
+      const plans = result.items.map((course) => ({
+        ...toPlanRow(course, playDate),
+        fetched_at: new Date().toISOString(),
+      }));
+      return NextResponse.json({
+        status: "ok",
+        cacheHit: false,
+        apiCalled: true,
+        plans,
+      });
+    }
+
     const freshRows = await getFreshPlans(golfCourseIds, playDate);
     const freshIds = new Set(freshRows.map((r) => r.golf_course_id));
     const missingIds = golfCourseIds.filter((id) => !freshIds.has(id));

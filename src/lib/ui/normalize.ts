@@ -1,0 +1,163 @@
+/**
+ * APIルートのレスポンスを画面表示用の形に正規化する。
+ *
+ * /api/courses/search はキャッシュの有無で返す形が変わる。
+ * - Supabase未構成 or キャッシュミス: GoraCourseSearchItem[] (camelCase)
+ * - キャッシュヒット: GolfCourseRow[] (snake_case)
+ * /api/plans は PlanRow[] を返すが、plans 列は unknown[] (GoraPlan[]) のため
+ * 実行時に形を確認してから使う。
+ */
+import type {
+  CoursePlans,
+  CourseSummary,
+  NormalizedPlan,
+  NormalizedStock,
+} from "./types";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function asString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function asNumber(value: unknown): number | null {
+  return typeof value === "number" ? value : null;
+}
+
+/** Gora形 or DB行形のコース1件を CourseSummary に揃える。判別できなければ null。 */
+export function normalizeCourseItem(item: unknown): CourseSummary | null {
+  if (!isRecord(item)) return null;
+
+  // GoraCourseSearchItem 形 (camelCase)
+  if (
+    typeof item.golfCourseId === "number" &&
+    typeof item.golfCourseName === "string"
+  ) {
+    return {
+      id: item.golfCourseId,
+      name: item.golfCourseName,
+      abbr: asString(item.golfCourseAbbr),
+      address: asString(item.address),
+      evaluation: asNumber(item.evaluation),
+      ratingNum: null,
+      imageUrl: asString(item.golfCourseImageUrl),
+      latitude: asNumber(item.latitude),
+      longitude: asNumber(item.longitude),
+      highway: asString(item.highway),
+      detailUrl: asString(item.golfCourseDetailUrl),
+      reserveCalUrl: asString(item.reserveCalUrl),
+    };
+  }
+
+  // GolfCourseRow 形 (snake_case)
+  if (
+    typeof item.golf_course_id === "number" &&
+    typeof item.golf_course_name === "string"
+  ) {
+    const imageUrls = Array.isArray(item.image_urls)
+      ? item.image_urls.filter((u): u is string => typeof u === "string")
+      : [];
+    const imageUrl = imageUrls.length > 0 ? imageUrls[0] ?? null : null;
+    return {
+      id: item.golf_course_id,
+      name: item.golf_course_name,
+      abbr: asString(item.golf_course_abbr),
+      address: asString(item.address),
+      evaluation: asNumber(item.evaluation),
+      ratingNum: asNumber(item.rating_num),
+      imageUrl,
+      latitude: asNumber(item.latitude),
+      longitude: asNumber(item.longitude),
+      highway: asString(item.highway),
+      detailUrl: null,
+      reserveCalUrl: null,
+    };
+  }
+
+  return null;
+}
+
+/** 該当プレー日の在庫1件を正規化する。形が合わなければ null。 */
+function normalizeStock(raw: unknown, playDate: string): NormalizedStock | null {
+  if (!isRecord(raw)) return null;
+  if (raw.playDate !== playDate) return null;
+  const status = asNumber(raw.stockStatus);
+  if (status == null) return null;
+  const stock: NormalizedStock = { status };
+  const count = asNumber(raw.stockCount);
+  if (count != null) stock.count = count;
+  const pc = asString(raw.reservePageUrlPC);
+  if (pc) stock.reserveUrlPc = pc;
+  const mobile = asString(raw.reservePageUrlMobile);
+  if (mobile) stock.reserveUrlMobile = mobile;
+  return stock;
+}
+
+/** GoraPlan 1件を正規化する。形が合わなければ null。 */
+function normalizePlan(raw: unknown, playDate: string, index: number): NormalizedPlan | null {
+  if (!isRecord(raw)) return null;
+  const calInfo = Array.isArray(raw.calInfo) ? raw.calInfo : [];
+  let stock: NormalizedStock | null = null;
+  for (const entry of calInfo) {
+    const found = normalizeStock(entry, playDate);
+    if (found) {
+      stock = found;
+      break;
+    }
+  }
+  const planId = raw.planId != null ? String(raw.planId) : null;
+  const planName = asString(raw.planName);
+  return {
+    key: planId ?? `${planName ?? "plan"}-${index}`,
+    name: planName ?? "プラン名不明",
+    planType: asNumber(raw.planType) ?? undefined,
+    price: asNumber(raw.price),
+    basePrice: asNumber(raw.basePrice),
+    lunch: raw.lunch === 1,
+    caddie:
+      raw.caddie === 1 ? true : raw.caddie === 0 ? false : null,
+    playerMin: asNumber(raw.playerNumMin) ?? undefined,
+    playerMax: asNumber(raw.playerNumMax) ?? undefined,
+    startTimeZone: asString(raw.startTimeZone) ?? undefined,
+    round: asNumber(raw.round) ?? undefined,
+    stock,
+  };
+}
+
+/** PlanRow 1件を CoursePlans に正規化する。判別できなければ null。 */
+export function normalizePlanRow(row: unknown, playDate: string): CoursePlans | null {
+  if (!isRecord(row)) return null;
+  if (typeof row.golf_course_id !== "number") return null;
+  const rawPlans = Array.isArray(row.plans) ? row.plans : [];
+  const plans: NormalizedPlan[] = [];
+  rawPlans.forEach((raw, index) => {
+    const plan = normalizePlan(raw, playDate, index);
+    if (plan) plans.push(plan);
+  });
+  return {
+    courseId: row.golf_course_id,
+    plans,
+    stockStatus: asNumber(row.stock_status),
+    reserveUrlPcBase: asString(row.reserve_url_pc_base),
+  };
+}
+
+/** プラン一覧の最安価格。価格なしのプランだけの場合は null。 */
+export function minPlanPrice(plans: NormalizedPlan[]): number | null {
+  let min: number | null = null;
+  for (const plan of plans) {
+    if (plan.price == null) continue;
+    if (min == null || plan.price < min) min = plan.price;
+  }
+  return min;
+}
+
+/** 価格順(安い順)。価格なしは末尾。 */
+export function comparePlansByPrice(a: NormalizedPlan, b: NormalizedPlan): number {
+  if (a.price == null && b.price == null) return 0;
+  if (a.price == null) return 1;
+  if (b.price == null) return -1;
+  return a.price - b.price;
+}
