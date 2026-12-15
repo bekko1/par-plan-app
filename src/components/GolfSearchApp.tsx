@@ -115,6 +115,15 @@ export default function GolfSearchApp() {
   const [preciseUnavailable, setPreciseUnavailable] = useState(false);
   const comparisonRef = useRef<HTMLDivElement>(null);
 
+  // 比較セクションが表示されたらそこへスクロールする。
+  // setShowComparison(true) の直後に呼ぶと描画前で ref がまだ無いため、
+  // ここで表示状態の変化を待ってからスクロールする。
+  useEffect(() => {
+    if (showComparison) {
+      comparisonRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [showComparison]);
+
   // 燃費設定をlocalStorageから復元し、変更時に保存する。
   useEffect(() => {
     setFuelSettings(loadFuelSettings());
@@ -378,7 +387,6 @@ export default function GolfSearchApp() {
     setShowComparison(true);
     // 比較対象の交通費を精密計算する(失敗時は概算のまま)
     void fetchPreciseRoutes(comparable);
-    comparisonRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
   const handleReserve = (plan: NormalizedPlan, course: CourseSummary) => {
