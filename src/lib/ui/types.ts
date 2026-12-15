@@ -58,3 +58,25 @@ export interface CoursePlans {
   stockStatus: number | null;
   reserveUrlPcBase: string | null;
 }
+
+/** 出発地→ゴルフ場の往復交通費の試算。 */
+export interface TransportEstimate {
+  /** 往復の走行距離(km)。Haversine概算時は直線距離×1.3の目安 */
+  roundTripKm: number;
+  /** 往復のガソリン代(円) */
+  fuelCostYen: number;
+  /** 往復の高速料金(円)。精密計算でのみ取得でき、なければ null */
+  tollCostYen: number | null;
+  /** 往復の交通費合計(円) = ガソリン代 + 高速料金(不明時はガソリン代のみ) */
+  totalCostYen: number;
+  /** true: Routes APIによる精密計算 / false: Haversine概算 */
+  precise: boolean;
+}
+
+/** ガソリン単価・燃費の設定。localStorageに保存する(サーバーには送らない)。 */
+export interface FuelSettings {
+  /** ガソリン単価(円/L) */
+  fuelPriceYenPerLiter: number;
+  /** 燃費(km/L) */
+  fuelEfficiencyKmPerLiter: number;
+}

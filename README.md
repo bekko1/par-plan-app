@@ -82,7 +82,15 @@ Supabase構成済みの場合は従来のキャッシュ優先フローをその
 - `stockStatus=1`(空き有り/リクエスト予約可)が即予約とリクエスト予約のどちらを含むかは
   ドキュメント上明確でないため、成果報酬対象の最終判定は楽天アフィリエイト事務局への
   確認結果を待つ必要がある(issues.md参照、未解決のまま)。
-- 交通費計算(Haversine・NEXCO料金式)、インターステイシャル画面は未着手。
+- 交通費計算とインターステイシャル画面を実装済み(2026-12-16、PR #1)。
+  交通費は一覧ではHaversine概算(直線距離×1.3の往復・ガソリン代のみ)、
+  比較時に Google Maps Routes API(`extraComputations: ["TOLLS"]`)で
+  精密計算(距離・高速料金)する。`GOOGLE_MAPS_API_KEY` 未設定時は
+  概算表示のままになる。ガソリン単価・燃費は画面で変更可能(localStorageに保存)。
+  インタースティシャルは「予約する」「予約カレンダー」押下時に表示し、
+  表示価格は参考価格として示す。遷移先URLは表示直前に
+  `/api/affiliate/plan`・`/api/affiliate/course` で取得し直す。
+  フッターに「旅行業者ではない」旨を固定表示している。
   検索フォーム・結果一覧・プラン比較のUIは実装済み(上記「画面（UI）」参照)。
 - `src/lib/types/database.ts` は手書きの最小版。`supabase link` 後は
   `supabase gen types typescript --linked` で置き換えるのが望ましい。

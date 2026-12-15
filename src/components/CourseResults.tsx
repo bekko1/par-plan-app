@@ -3,9 +3,13 @@
 import { useMemo } from "react";
 import { formatYen, MAX_COMPARE_COURSES } from "@/lib/ui/presets";
 import { minPlanPrice } from "@/lib/ui/normalize";
-import type { CoursePlans, CourseSummary } from "@/lib/ui/types";
+import type {
+  CoursePlans,
+  CourseSummary,
+  TransportEstimate,
+} from "@/lib/ui/types";
 
-export type SortMode = "evaluation" | "price" | "name";
+export type SortMode = "evaluation" | "price" | "name" | "total";
 
 interface CourseResultsProps {
   courses: CourseSummary[];
@@ -15,11 +19,28 @@ interface CourseResultsProps {
   onToggleSelect: (id: number) => void;
   sortMode: SortMode;
   onSortModeChange: (mode: SortMode) => void;
+  /** コースごとの交通費試算(Haversine概算。精密計算は比較画面で行う) */
+  transportByCourse: Map<number, TransportEstimate>;
+  /** 「予約カレンダー」押下時にインタースティシャルを開く */
+  onOpenCalendar: (course: CourseSummary) => void;
+}
+
+/** プラン最安値 + 交通費概算の総額。どちらか欠ければ null。 */
+function totalEstimate(
+  course: CourseSummary,
+  plansByCourse: Map<number, CoursePlans>,
+  transportByCourse: Map<number, TransportEstimate>
+): number | null {
+  const minPrice = minPlanPrice(plansByCourse.get(course.id)?.plans ?? []);
+  const transport = transportByCourse.get(course.id);
+  if (minPrice == null || !transport) return null;
+  return minPrice + transport.totalCostYen;
 }
 
 function sortCourses(
   courses: CourseSummary[],
   plansByCourse: Map<number, CoursePlans>,
+  transportByCourse: Map<number, TransportEstimate>,
   sortMode: SortMode
 ): CourseSummary[] {
   const sorted = [...courses];
@@ -27,6 +48,15 @@ function sortCourses(
     sorted.sort((a, b) => (b.evaluation ?? -1) - (a.evaluation ?? -1));
   } else if (sortMode === "name") {
     sorted.sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  } else if (sortMode === "total") {
+    sorted.sort((a, b) => {
+      const totalA = totalEstimate(a, plansByCourse, transportByCourse);
+      const totalB = totalEstimate(b, plansByCourse, transportByCourse);
+      if (totalA == null && totalB == null) return 0;
+      if (totalA == null) return 1;
+      if (totalB == null) return -1;
+      return totalA - totalB;
+    });
   } else {
     sorted.sort((a, b) => {
       const priceA = minPlanPrice(plansByCourse.get(a.id)?.plans ?? []);
@@ -52,10 +82,12 @@ export default function CourseResults({
   onToggleSelect,
   sortMode,
   onSortModeChange,
+  transportByCourse,
+  onOpenCalendar,
 }: CourseResultsProps) {
   const sorted = useMemo(
-    () => sortCourses(courses, plansByCourse, sortMode),
-    [courses, plansByCourse, sortMode]
+    () => sortCourses(courses, plansByCourse, transportByCourse, sortMode),
+    [courses, plansByCourse, transportByCourse, sortMode]
   );
 
   return (
@@ -78,6 +110,7 @@ export default function CourseResults({
           >
             <option value="evaluation">評価が高い順</option>
             <option value="price">料金が安い順</option>
+            <option value="total">総額が安い順（概算）</option>
             <option value="name">名前順</option>
           </select>
         </label>
@@ -89,6 +122,11 @@ export default function CourseResults({
           const minPrice = coursePlans
             ? minPlanPrice(coursePlans.plans)
             : null;
+          const transport = transportByCourse.get(course.id);
+          const total =
+            minPrice != null && transport
+              ? minPrice + transport.totalCostYen
+              : null;
           const selected = selectedIds.includes(course.id);
           const selectDisabled =
             !selected && selectedIds.length >= MAX_COMPARE_COURSES;
@@ -146,6 +184,20 @@ export default function CourseResults({
                     </span>
                   )}
                 </p>
+                {transport && (
+                  <p className="mt-1 text-xs leading-relaxed text-neutral-500">
+                    交通費概算（往復・ガソリン代のみ）{" "}
+                    {formatYen(transport.totalCostYen)}
+                    {total != null && (
+                      <>
+                        {" / "}
+                        <span className="font-bold text-neutral-700">
+                          総額概算 {formatYen(total)}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                )}
                 <div className="mt-3 flex items-center gap-2">
                   <button
                     type="button"
@@ -162,14 +214,13 @@ export default function CourseResults({
                     {selected ? "比較に追加済み" : "比較に追加"}
                   </button>
                   {course.reserveCalUrl && (
-                    <a
-                      href={course.reserveCalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => onOpenCalendar(course)}
                       className="rounded-lg border border-neutral-300 px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
                     >
                       予約カレンダー
-                    </a>
+                    </button>
                   )}
                 </div>
               </div>

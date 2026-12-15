@@ -22,8 +22,13 @@ export default function HomePage() {
 
       <footer className="border-t border-neutral-200 bg-white">
         <div className="mx-auto max-w-6xl px-4 py-4 text-xs leading-relaxed text-neutral-400 sm:px-6">
-          ゴルフ場・プラン情報は楽天GORA
-          APIから取得しています。価格・在庫は変動するため、予約ページで最新情報を確認してください。
+          <p>
+            ゴルフ場・プラン情報は楽天GORA
+            APIから取得しています。価格・在庫は変動するため、予約ページで最新情報を確認してください。
+          </p>
+          <p className="mt-1">
+            パープランは旅行業者ではありません。ゴルフ場の予約・契約は楽天GORAで行われます。当サイトはゴルフ場・プランの情報を提供する情報サービスです。
+          </p>
         </div>
       </footer>
     </main>

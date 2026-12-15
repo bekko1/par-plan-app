@@ -1,17 +1,30 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import SearchForm from "@/components/SearchForm";
 import CourseResults from "@/components/CourseResults";
 import type { SortMode } from "@/components/CourseResults";
 import PlanComparison from "@/components/PlanComparison";
 import SystemStatus from "@/components/SystemStatus";
+import InterstitialModal from "@/components/InterstitialModal";
+import type { InterstitialTarget } from "@/components/InterstitialModal";
+import {
+  FUEL_EFFICIENCY_KM_PER_LITER_DEFAULT,
+  FUEL_PRICE_YEN_PER_LITER_DEFAULT,
+  estimateRoundTripKm,
+  fuelCostYen,
+  haversineKm,
+  totalTransportCostYen,
+} from "@/lib/transport/haversine";
 import { MAX_COMPARE_COURSES } from "@/lib/ui/presets";
 import { normalizeCourseItem, normalizePlanRow } from "@/lib/ui/normalize";
 import type {
   CoursePlans,
   CourseSummary,
+  FuelSettings,
+  NormalizedPlan,
   SearchParams,
+  TransportEstimate,
 } from "@/lib/ui/types";
 
 /** APIのエラーレスポンス {status:"error", message} から文言を抜く */
@@ -31,12 +44,50 @@ function extractArray(data: unknown, key: string): unknown[] {
   return [];
 }
 
+/** 燃費設定のlocalStorageキー。サーバーには送らない(プライバシー方針)。 */
+const FUEL_SETTINGS_KEY = "parplan:transport-settings";
+
+const DEFAULT_FUEL_SETTINGS: FuelSettings = {
+  fuelPriceYenPerLiter: FUEL_PRICE_YEN_PER_LITER_DEFAULT,
+  fuelEfficiencyKmPerLiter: FUEL_EFFICIENCY_KM_PER_LITER_DEFAULT,
+};
+
+function loadFuelSettings(): FuelSettings {
+  try {
+    const raw = localStorage.getItem(FUEL_SETTINGS_KEY);
+    if (!raw) return DEFAULT_FUEL_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<FuelSettings>;
+    const price = Number(parsed.fuelPriceYenPerLiter);
+    const efficiency = Number(parsed.fuelEfficiencyKmPerLiter);
+    return {
+      fuelPriceYenPerLiter:
+        price >= 50 && price <= 500
+          ? price
+          : DEFAULT_FUEL_SETTINGS.fuelPriceYenPerLiter,
+      fuelEfficiencyKmPerLiter:
+        efficiency >= 3 && efficiency <= 50
+          ? efficiency
+          : DEFAULT_FUEL_SETTINGS.fuelEfficiencyKmPerLiter,
+    };
+  } catch {
+    return DEFAULT_FUEL_SETTINGS;
+  }
+}
+
 type SearchStatus = "idle" | "searching" | "done" | "error";
+
+/** Routes APIによる精密ルート(往復換算して保持)。 */
+interface PreciseRouteEntry {
+  roundTripKm: number;
+  tollCostYen: number | null;
+}
 
 /**
  * 検索フォーム → 結果一覧 → プラン比較の流れを1画面で持つクライアントコンポーネント。
  * 検索直後にプランもまとめて取得し、各コースカードに最安価格を出す。
  * プラン取得に失敗してもコース一覧は表示し続ける(警告のみ)。
+ * 交通費は一覧ではHaversine概算、比較時にRoutes APIで精密計算する。
+ * 予約リンクはすべてインタースティシャル経由で開く。
  */
 export default function GolfSearchApp() {
   const [lastSearch, setLastSearch] = useState<SearchParams | null>(null);
@@ -51,7 +102,78 @@ export default function GolfSearchApp() {
   const [plansLoading, setPlansLoading] = useState(false);
   const [plansError, setPlansError] = useState<string | null>(null);
   const [showComparison, setShowComparison] = useState(false);
+  const [interstitial, setInterstitial] = useState<InterstitialTarget | null>(
+    null
+  );
+  const [fuelSettings, setFuelSettings] =
+    useState<FuelSettings>(DEFAULT_FUEL_SETTINGS);
+  const [fuelSettingsLoaded, setFuelSettingsLoaded] = useState(false);
+  const [preciseRoutes, setPreciseRoutes] = useState<
+    Map<number, PreciseRouteEntry>
+  >(() => new Map<number, PreciseRouteEntry>());
+  const [preciseLoading, setPreciseLoading] = useState(false);
+  const [preciseUnavailable, setPreciseUnavailable] = useState(false);
   const comparisonRef = useRef<HTMLDivElement>(null);
+
+  // 燃費設定をlocalStorageから復元し、変更時に保存する。
+  useEffect(() => {
+    setFuelSettings(loadFuelSettings());
+    setFuelSettingsLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!fuelSettingsLoaded) return;
+    try {
+      localStorage.setItem(FUEL_SETTINGS_KEY, JSON.stringify(fuelSettings));
+    } catch {
+      // 保存失敗は無視する(表示には影響しない)
+    }
+  }, [fuelSettings, fuelSettingsLoaded]);
+
+  // コースごとの交通費試算。精密ルートがあればそれを使い、
+  // なければHaversine概算を使う。燃費設定の変更で再計算する。
+  const transportByCourse = useMemo(() => {
+    const map = new Map<number, TransportEstimate>();
+    if (!lastSearch) return map;
+    for (const course of courses) {
+      if (course.latitude == null || course.longitude == null) continue;
+      const precise = preciseRoutes.get(course.id);
+      if (precise) {
+        const fuel = fuelCostYen(
+          precise.roundTripKm,
+          fuelSettings.fuelPriceYenPerLiter,
+          fuelSettings.fuelEfficiencyKmPerLiter
+        );
+        map.set(course.id, {
+          roundTripKm: precise.roundTripKm,
+          fuelCostYen: fuel,
+          tollCostYen: precise.tollCostYen,
+          totalCostYen: totalTransportCostYen(fuel, precise.tollCostYen),
+          precise: true,
+        });
+        continue;
+      }
+      const straightKm = haversineKm(
+        lastSearch.latitude,
+        lastSearch.longitude,
+        course.latitude,
+        course.longitude
+      );
+      const roundTripKm = estimateRoundTripKm(straightKm);
+      const fuel = fuelCostYen(
+        roundTripKm,
+        fuelSettings.fuelPriceYenPerLiter,
+        fuelSettings.fuelEfficiencyKmPerLiter
+      );
+      map.set(course.id, {
+        roundTripKm,
+        fuelCostYen: fuel,
+        tollCostYen: null,
+        totalCostYen: totalTransportCostYen(fuel, null),
+        precise: false,
+      });
+    }
+    return map;
+  }, [courses, lastSearch, fuelSettings, preciseRoutes]);
 
   const fetchPlans = async (
     courseIds: number[],
@@ -75,6 +197,79 @@ export default function GolfSearchApp() {
     return result;
   };
 
+  /** 選択コースの精密ルートを Routes API で取得する。失敗時は概算のままにする。 */
+  const fetchPreciseRoutes = async (ids: number[]) => {
+    if (!lastSearch || ids.length === 0) return;
+    const targets = ids.filter((id) => !preciseRoutes.has(id));
+    if (targets.length === 0) return;
+    setPreciseLoading(true);
+    try {
+      const results = await Promise.all(
+        targets.map(async (id) => {
+          const course = courses.find((c) => c.id === id);
+          if (course?.latitude == null || course?.longitude == null) {
+            return null;
+          }
+          try {
+            const res = await fetch("/api/transport", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                origin: {
+                  latitude: lastSearch.latitude,
+                  longitude: lastSearch.longitude,
+                },
+                destination: {
+                  latitude: course.latitude,
+                  longitude: course.longitude,
+                },
+              }),
+            });
+            const data: unknown = await res.json().catch(() => null);
+            if (
+              !res.ok ||
+              !data ||
+              typeof (data as { distanceMeters?: unknown }).distanceMeters !==
+                "number"
+            ) {
+              return null;
+            }
+            const distanceMeters = (data as { distanceMeters: number })
+              .distanceMeters;
+            const tollYen = (data as { tollYen?: unknown }).tollYen;
+            return {
+              id,
+              roundTripKm: (distanceMeters / 1000) * 2,
+              tollCostYen:
+                typeof tollYen === "number" ? Math.round(tollYen * 2) : null,
+            };
+          } catch {
+            return null;
+          }
+        })
+      );
+      const succeeded = results.filter(
+        (r): r is NonNullable<typeof r> => r !== null
+      );
+      if (succeeded.length === 0) {
+        setPreciseUnavailable(true);
+        return;
+      }
+      setPreciseRoutes((prev) => {
+        const next = new Map(prev);
+        for (const entry of succeeded) {
+          next.set(entry.id, {
+            roundTripKm: entry.roundTripKm,
+            tollCostYen: entry.tollCostYen,
+          });
+        }
+        return next;
+      });
+    } finally {
+      setPreciseLoading(false);
+    }
+  };
+
   const handleSearch = async (params: SearchParams) => {
     setLastSearch(params);
     setCourses([]);
@@ -84,6 +279,8 @@ export default function GolfSearchApp() {
     setPlansError(null);
     setError(null);
     setStatus("searching");
+    setPreciseRoutes(new Map<number, PreciseRouteEntry>());
+    setPreciseUnavailable(false);
     try {
       const query = new URLSearchParams({
         lat: String(params.latitude),
@@ -158,7 +355,28 @@ export default function GolfSearchApp() {
         setPlansLoading(false);
       }
     }
+    // 比較対象の交通費を精密計算する(失敗時は概算のまま)
+    void fetchPreciseRoutes(selectedIds);
     comparisonRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const handleReserve = (plan: NormalizedPlan, course: CourseSummary) => {
+    if (!lastSearch) return;
+    setInterstitial({
+      mode: "plan",
+      course,
+      plan,
+      playDate: lastSearch.playDate,
+      fallbackUrl: plan.stock?.reserveUrlPc ?? null,
+    });
+  };
+
+  const handleOpenCalendar = (course: CourseSummary) => {
+    setInterstitial({
+      mode: "calendar",
+      course,
+      fallbackUrl: course.reserveCalUrl,
+    });
   };
 
   const selectedCourses = selectedIds
@@ -207,6 +425,8 @@ export default function GolfSearchApp() {
             onToggleSelect={toggleSelect}
             sortMode={sortMode}
             onSortModeChange={setSortMode}
+            transportByCourse={transportByCourse}
+            onOpenCalendar={handleOpenCalendar}
           />
 
           <div className="sticky bottom-4 mt-6 flex justify-center">
@@ -230,11 +450,22 @@ export default function GolfSearchApp() {
                 playDate={lastSearch.playDate}
                 loading={plansLoading}
                 error={plansError}
+                onReserve={handleReserve}
+                transportByCourse={transportByCourse}
+                fuelSettings={fuelSettings}
+                onFuelSettingsChange={setFuelSettings}
+                preciseLoading={preciseLoading}
+                preciseUnavailable={preciseUnavailable}
               />
             </div>
           )}
         </div>
       )}
+
+      <InterstitialModal
+        target={interstitial}
+        onClose={() => setInterstitial(null)}
+      />
     </div>
   );
 }
