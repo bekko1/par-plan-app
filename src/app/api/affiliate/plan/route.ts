@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchPlans, asArray } from "@/lib/rakuten/planSearch";
-import type { GoraPlan, GoraPlanStock } from "@/lib/types/gora";
+import { planStocks } from "@/lib/types/gora";
+import type { GoraPlan } from "@/lib/types/gora";
 
 /**
  * 予約遷移(インタースティシャル)用の新鮮な予約URLを取得する。
@@ -35,9 +36,7 @@ export async function GET(req: NextRequest) {
     const plan = asArray<GoraPlan>(course?.planInfo).find(
       (p) => String(p.planId) === planId
     );
-    const stock = asArray<GoraPlanStock>(plan?.calInfo).find(
-      (c) => c.playDate === playDate
-    );
+    const stock = plan ? planStocks(plan).find((c) => c.playDate === playDate) : undefined;
     if (!stock) {
       return NextResponse.json(
         { status: "error", message: "この日のプランが見つかりませんでした" },

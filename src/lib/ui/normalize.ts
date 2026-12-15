@@ -13,6 +13,8 @@ import type {
   NormalizedPlan,
   NormalizedStock,
 } from "./types";
+import { planStocks } from "@/lib/types/gora";
+import type { GoraPlan } from "@/lib/types/gora";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -98,14 +100,10 @@ function normalizeStock(raw: unknown, playDate: string): NormalizedStock | null 
 /** GoraPlan 1件を正規化する。形が合わなければ null。 */
 function normalizePlan(raw: unknown, playDate: string, index: number): NormalizedPlan | null {
   if (!isRecord(raw)) return null;
-  // calInfo は1件だけの場合に単独オブジェクトで返ることがあるため配列に揃える。
-  const calInfo = Array.isArray(raw.calInfo)
-    ? raw.calInfo
-    : raw.calInfo != null && typeof raw.calInfo === "object"
-    ? [raw.calInfo]
-    : [];
+  // 在庫は planStocks() で取り出す（実際の API は callInfo 単独オブジェクト）。
+  const stocks = planStocks(raw as unknown as GoraPlan);
   let stock: NormalizedStock | null = null;
-  for (const entry of calInfo) {
+  for (const entry of stocks) {
     const found = normalizeStock(entry, playDate);
     if (found) {
       stock = found;

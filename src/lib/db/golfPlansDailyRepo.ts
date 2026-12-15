@@ -1,7 +1,8 @@
 import "server-only";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { planSearchTtlMs, isFresh } from "./ttl";
-import type { GoraPlan, GoraPlanSearchGolfCourse, GoraPlanStock, GoraStockStatus } from "@/lib/types/gora";
+import type { GoraPlan, GoraPlanSearchGolfCourse, GoraStockStatus } from "@/lib/types/gora";
+import { planStocks } from "@/lib/types/gora";
 import type { Database } from "@/lib/types/database";
 
 type PlanRow = Database["public"]["Tables"]["golf_plans_daily"]["Row"];
@@ -41,11 +42,11 @@ export function toPlanRow(
   // plans列にはplanInfo全体を、stock_status/stock_countは代表値(最初に見つかった
   // 該当プレー日のcalInfo)を入れる。詳細な在庫はplans jsonbの中を見れば追える。
   // planInfo が無いコース（その日にプランなし等）が来ても落ちないようにする。
-  // planInfo / calInfo は1件だけの場合に単独オブジェクトで返ることがあるため
-  // 配列に揃えてから扱う。
+  // planInfo は1件だけの場合に単独オブジェクトで返ることがあるため配列に揃える。
+  // 在庫は planStocks() で取り出す（実際の API は callInfo 単独オブジェクト）。
   const planInfo = toArray<GoraPlan>(course.planInfo);
   const allStocks = planInfo.flatMap((plan) =>
-    toArray<GoraPlanStock>(plan?.calInfo)
+    planStocks(plan)
       .filter((stock) => stock.playDate === playDate)
       .map((stock) => ({ plan, stock }))
   );
