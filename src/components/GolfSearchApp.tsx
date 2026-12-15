@@ -303,7 +303,13 @@ export default function GolfSearchApp() {
         try {
           const ids = normalized.slice(0, 30).map((course) => course.id);
           const plans = await fetchPlans(ids, params.playDate);
-          setPlansByCourse(plans);
+          // 比較ボタンからの補完取得と競合しても、後から来た方が
+          // 先に取れた分を消さないようマージする（置き換えしない）。
+          setPlansByCourse((prev) => {
+            const next = new Map(prev);
+            for (const [id, value] of plans) next.set(id, value);
+            return next;
+          });
         } catch (planErr) {
           setPlansError(
             planErr instanceof Error
@@ -448,10 +454,12 @@ export default function GolfSearchApp() {
             <button
               type="button"
               onClick={handleCompare}
-              disabled={selectedIds.length === 0}
+              disabled={selectedIds.length === 0 || plansLoading}
               className="rounded-full bg-green-700 px-6 py-3 text-sm font-bold text-white shadow-lg hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
             >
-              {selectedIds.length === 0
+              {plansLoading
+                ? "プランを取得中…"
+                : selectedIds.length === 0
                 ? "コースを選んで比較する"
                 : `${selectedIds.length}コースのプランを比較する`}
             </button>
