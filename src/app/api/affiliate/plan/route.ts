@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
       withAffiliateId
     );
     const course = result.items[0];
-    const plan = course?.planInfo.find((p) => String(p.planId) === planId);
+    const plan = course?.planInfo?.find((p) => String(p.planId) === planId);
     const stock = plan?.calInfo.find((c) => c.playDate === playDate);
     if (!stock) {
       return NextResponse.json(

@@ -33,7 +33,9 @@ export function toPlanRow(
   // 同一コース・同一プレー日の在庫情報は複数プラン(planInfo)に跨るため、
   // plans列にはplanInfo全体を、stock_status/stock_countは代表値(最初に見つかった
   // 該当プレー日のcalInfo)を入れる。詳細な在庫はplans jsonbの中を見れば追える。
-  const allStocks = course.planInfo.flatMap((plan) =>
+  // planInfo が無いコース（その日にプランなし等）が来ても落ちないようにする。
+  const planInfo = course.planInfo ?? [];
+  const allStocks = planInfo.flatMap((plan) =>
     plan.calInfo
       .filter((stock) => stock.playDate === playDate)
       .map((stock) => ({ plan, stock }))
@@ -43,7 +45,7 @@ export function toPlanRow(
   return {
     golf_course_id: course.golfCourseId,
     play_date: playDate,
-    plans: course.planInfo as unknown as unknown[],
+    plans: planInfo as unknown as unknown[],
     stock_status: representative?.stock.stockStatus ?? null,
     stock_count: representative?.stock.stockCount ?? null,
     reserve_url_pc_base: representative?.stock.reservePageUrlPC ?? null,

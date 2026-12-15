@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { formatYen, MAX_COMPARE_COURSES } from "@/lib/ui/presets";
-import { minPlanPrice } from "@/lib/ui/normalize";
+import { hasBookablePlan, minPlanPrice } from "@/lib/ui/normalize";
 import type {
   CoursePlans,
   CourseSummary,
@@ -122,6 +122,12 @@ export default function CourseResults({
           const minPrice = coursePlans
             ? minPlanPrice(coursePlans.plans)
             : null;
+          // プラン取得済みで予約できるプランが1件もないコースは比較対象にしない。
+          // 取得前（plansByCourseに未登録）のコースは不明なので対象のままにする。
+          const hasPlans = coursePlans
+            ? hasBookablePlan(coursePlans.plans)
+            : null;
+          const noPlans = hasPlans === false && !plansLoading;
           const transport = transportByCourse.get(course.id);
           const total =
             minPrice != null && transport
@@ -129,7 +135,8 @@ export default function CourseResults({
               : null;
           const selected = selectedIds.includes(course.id);
           const selectDisabled =
-            !selected && selectedIds.length >= MAX_COMPARE_COURSES;
+            (!selected && selectedIds.length >= MAX_COMPARE_COURSES) ||
+            (noPlans && !selected);
           return (
             <li
               key={course.id}
@@ -178,6 +185,10 @@ export default function CourseResults({
                     <span className="text-xs text-neutral-400">
                       プラン料金を確認中…
                     </span>
+                  ) : noPlans ? (
+                    <span className="text-xs text-neutral-400">
+                      この日のプランなし
+                    </span>
                   ) : (
                     <span className="text-xs text-neutral-400">
                       プラン料金は比較画面で確認
@@ -211,7 +222,13 @@ export default function CourseResults({
                           : "bg-green-50 text-green-800 hover:bg-green-100"
                     }`}
                   >
-                    {selected ? "比較に追加済み" : "比較に追加"}
+                    {selected
+                      ? noPlans
+                        ? "比較から外す"
+                        : "比較に追加済み"
+                      : noPlans
+                        ? "この日のプランなし"
+                        : "比較に追加"}
                   </button>
                   {course.reserveCalUrl && (
                     <button

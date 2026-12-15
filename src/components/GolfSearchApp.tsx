@@ -17,7 +17,7 @@ import {
   totalTransportCostYen,
 } from "@/lib/transport/haversine";
 import { MAX_COMPARE_COURSES } from "@/lib/ui/presets";
-import { normalizeCourseItem, normalizePlanRow } from "@/lib/ui/normalize";
+import { hasBookablePlan, normalizeCourseItem, normalizePlanRow } from "@/lib/ui/normalize";
 import type {
   CoursePlans,
   CourseSummary,
@@ -332,31 +332,46 @@ export default function GolfSearchApp() {
 
   const handleCompare = async () => {
     if (selectedIds.length === 0 || !lastSearch) return;
-    setShowComparison(true);
     // 比較対象のプランが未取得ならここで補完する
+    let plansMap = plansByCourse;
     const missing = selectedIds.filter((id) => !plansByCourse.has(id));
     if (missing.length > 0) {
       setPlansLoading(true);
       setPlansError(null);
       try {
         const plans = await fetchPlans(missing, lastSearch.playDate);
-        setPlansByCourse((prev) => {
-          const next = new Map(prev);
-          for (const [id, value] of plans) next.set(id, value);
-          return next;
-        });
+        const next = new Map(plansByCourse);
+        for (const [id, value] of plans) next.set(id, value);
+        setPlansByCourse(next);
+        plansMap = next;
       } catch (planErr) {
         setPlansError(
           planErr instanceof Error
             ? planErr.message
             : "プランの取得に失敗しました"
         );
+        return;
       } finally {
         setPlansLoading(false);
       }
     }
+    // この日に予約できるプランがないコースは比較対象から外す。
+    const comparable = selectedIds.filter((id) => {
+      const entry = plansMap.get(id);
+      return entry ? hasBookablePlan(entry.plans) : false;
+    });
+    if (comparable.length === 0) {
+      setPlansError(
+        "選択したコースにはこの日のプランがありませんでした。別の日付で試してください。"
+      );
+      return;
+    }
+    if (comparable.length !== selectedIds.length) {
+      setSelectedIds(comparable);
+    }
+    setShowComparison(true);
     // 比較対象の交通費を精密計算する(失敗時は概算のまま)
-    void fetchPreciseRoutes(selectedIds);
+    void fetchPreciseRoutes(comparable);
     comparisonRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 

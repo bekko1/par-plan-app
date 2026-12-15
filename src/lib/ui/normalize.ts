@@ -154,6 +154,15 @@ export function minPlanPrice(plans: NormalizedPlan[]): number | null {
   return min;
 }
 
+/**
+ * その日に予約できるプランがあるかどうか。
+ * 価格があり、かつ該当プレー日の在庫(stock)が付いているプランが1件でもあれば true。
+ * プラン自体がない／在庫がないコースは比較対象にしないための判定に使う。
+ */
+export function hasBookablePlan(plans: NormalizedPlan[]): boolean {
+  return plans.some((plan) => plan.price != null && plan.stock != null);
+}
+
 /** 価格順(安い順)。価格なしは末尾。 */
 export function comparePlansByPrice(a: NormalizedPlan, b: NormalizedPlan): number {
   if (a.price == null && b.price == null) return 0;
