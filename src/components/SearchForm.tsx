@@ -38,8 +38,11 @@ export default function SearchForm({ disabled, onSearch }: SearchFormProps) {
     });
   };
 
+  // min-w-0: グリッド項目の既定 min-width:auto だと日付入力の
+  // 最小内容幅で列が広がり、枠線がパネルからはみ出すことがある。
+  // 項目と入力の両方に min-w-0 を付けて幅に収める。
   const inputClass =
-    "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:border-green-600 focus:outline-none";
+    "w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:border-green-600 focus:outline-none";
 
   return (
     <form
@@ -47,7 +50,7 @@ export default function SearchForm({ disabled, onSearch }: SearchFormProps) {
       className="rounded-lg border border-neutral-200 bg-white p-4 shadow-sm sm:p-5"
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="block">
+        <label className="block min-w-0">
           <span className="mb-1 block text-xs font-medium text-neutral-600">
             出発地
           </span>
@@ -68,7 +71,7 @@ export default function SearchForm({ disabled, onSearch }: SearchFormProps) {
           </span>
         </label>
 
-        <label className="block">
+        <label className="block min-w-0">
           <span className="mb-1 block text-xs font-medium text-neutral-600">
             プレー日
           </span>
@@ -83,7 +86,7 @@ export default function SearchForm({ disabled, onSearch }: SearchFormProps) {
           />
         </label>
 
-        <label className="block">
+        <label className="block min-w-0">
           <span className="mb-1 block text-xs font-medium text-neutral-600">
             検索範囲
           </span>
