@@ -26,16 +26,24 @@ const EMPTY_PLAN_SEARCH_RESPONSE: GoraPlanSearchResponse = {
  * courseSearch.ts の normalizeCourseSearchResponse と同じ扱い）。
  * そのまま読むと items が undefined になり、呼び出し元の toPlanRow で
  * 「Cannot read properties of undefined (reading 'planInfo')」になる。
+ * さらに要素が1件だけの場合、Items / planInfo / calInfo が配列ではなく
+ * 単独オブジェクトで返ることがあるため、配列に揃えてから扱う。
  */
+function asArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (value != null && typeof value === "object") return [value as T];
+  return [];
+}
+
+/** GORA API の配列フィールドを配列に揃える（単独オブジェクトで返る場合の対策）。 */
+export { asArray };
+
 function normalizePlanSearchResponse(
   raw: unknown
 ): GoraPlanSearchResponse {
   const anyRaw = raw as Record<string, unknown>;
-  const items = Array.isArray(anyRaw.items)
-    ? anyRaw.items
-    : Array.isArray(anyRaw.Items)
-    ? anyRaw.Items
-    : [];
+  const rawItems = Array.isArray(anyRaw.items) ? anyRaw.items : anyRaw.Items;
+  const items = asArray<unknown>(rawItems);
   const unwrapped = items
     .map((element) => {
       const record = element as Record<string, unknown> | null;

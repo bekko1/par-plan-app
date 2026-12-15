@@ -98,7 +98,12 @@ function normalizeStock(raw: unknown, playDate: string): NormalizedStock | null 
 /** GoraPlan 1件を正規化する。形が合わなければ null。 */
 function normalizePlan(raw: unknown, playDate: string, index: number): NormalizedPlan | null {
   if (!isRecord(raw)) return null;
-  const calInfo = Array.isArray(raw.calInfo) ? raw.calInfo : [];
+  // calInfo は1件だけの場合に単独オブジェクトで返ることがあるため配列に揃える。
+  const calInfo = Array.isArray(raw.calInfo)
+    ? raw.calInfo
+    : raw.calInfo != null && typeof raw.calInfo === "object"
+    ? [raw.calInfo]
+    : [];
   let stock: NormalizedStock | null = null;
   for (const entry of calInfo) {
     const found = normalizeStock(entry, playDate);

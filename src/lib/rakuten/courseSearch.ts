@@ -19,10 +19,12 @@ function normalizeCourseSearchResponse(
   raw: unknown
 ): GoraCourseSearchResponse {
   const anyRaw = raw as Record<string, unknown>;
-  const items = Array.isArray(anyRaw.items)
-    ? anyRaw.items
-    : Array.isArray(anyRaw.Items)
-    ? anyRaw.Items
+  // Items は1件だけの場合に単独オブジェクトで返ることがあるため配列に揃える。
+  const rawItems = Array.isArray(anyRaw.items) ? anyRaw.items : anyRaw.Items;
+  const items = Array.isArray(rawItems)
+    ? rawItems
+    : rawItems != null && typeof rawItems === "object"
+    ? [rawItems]
     : [];
 
   return {

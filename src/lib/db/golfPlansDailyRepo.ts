@@ -1,7 +1,7 @@
 import "server-only";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { planSearchTtlMs, isFresh } from "./ttl";
-import type { GoraPlanSearchGolfCourse, GoraStockStatus } from "@/lib/types/gora";
+import type { GoraPlan, GoraPlanSearchGolfCourse, GoraPlanStock, GoraStockStatus } from "@/lib/types/gora";
 import type { Database } from "@/lib/types/database";
 
 type PlanRow = Database["public"]["Tables"]["golf_plans_daily"]["Row"];
@@ -25,6 +25,13 @@ export async function getFreshPlans(
   return (data ?? []).filter((row) => isFresh(row.fetched_at, ttlMs));
 }
 
+/** GORA API の配列フィールドを配列に揃える（単独オブジェクトで返る場合の対策）。 */
+function toArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (value != null && typeof value === "object") return [value as T];
+  return [];
+}
+
 /** GoraPlanSearchのレスポンス(1コース分)をgolf_plans_dailyの1行に変換する */
 export function toPlanRow(
   course: GoraPlanSearchGolfCourse,
@@ -34,11 +41,11 @@ export function toPlanRow(
   // plans列にはplanInfo全体を、stock_status/stock_countは代表値(最初に見つかった
   // 該当プレー日のcalInfo)を入れる。詳細な在庫はplans jsonbの中を見れば追える。
   // planInfo が無いコース（その日にプランなし等）が来ても落ちないようにする。
-  const planInfo = course.planInfo ?? [];
-  // calInfo が無いプラン（在庫情報なし）が混ざっていても落ちないようにする。
-  // Array.isArray で確認し、無ければ空配列として扱う。
+  // planInfo / calInfo は1件だけの場合に単独オブジェクトで返ることがあるため
+  // 配列に揃えてから扱う。
+  const planInfo = toArray<GoraPlan>(course.planInfo);
   const allStocks = planInfo.flatMap((plan) =>
-    (Array.isArray(plan?.calInfo) ? plan.calInfo : [])
+    toArray<GoraPlanStock>(plan?.calInfo)
       .filter((stock) => stock.playDate === playDate)
       .map((stock) => ({ plan, stock }))
   );
