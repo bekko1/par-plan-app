@@ -5,12 +5,17 @@ import { useEffect, useState } from "react";
 type HealthStatus = "loading" | "ok" | "unconfigured" | "error";
 
 /**
- * /api/health でSupabaseの接続状態を確認し、ヘッダーの小さなドットで示す。
+ * /api/health でSupabaseの接続状態を確認し、小さなドットで示す。
  * バナーやアラートは出さない。緑のドットが点滅していれば接続中でアクティブ。
  * 色: 緑=接続OK、黄=未設定(キャッシュなし)、赤=接続エラー、灰=確認中。
+ * showLabel を渡すとドットの横に状態の文言も出す（フッター用）。
  * 詳細はホバー時のタイトルで確認できる。
  */
-export default function SystemStatus() {
+export default function SystemStatus({
+  showLabel = false,
+}: {
+  showLabel?: boolean;
+}) {
   const [status, setStatus] = useState<HealthStatus>("loading");
 
   useEffect(() => {
@@ -60,7 +65,12 @@ export default function SystemStatus() {
     <span
       title={label}
       aria-label={label}
-      className={`inline-block h-2 w-2 shrink-0 rounded-full ${dot}`}
-    />
+      className="inline-flex items-center gap-1.5"
+    >
+      <span
+        className={`inline-block h-2 w-2 shrink-0 rounded-full ${dot}`}
+      />
+      {showLabel && <span className="text-[11px]">{label}</span>}
+    </span>
   );
 }
