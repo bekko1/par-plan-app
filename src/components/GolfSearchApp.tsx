@@ -129,6 +129,9 @@ export default function GolfSearchApp() {
   const [error, setError] = useState<string | null>(null);
   const [plansLoading, setPlansLoading] = useState(false);
   const [plansError, setPlansError] = useState<string | null>(null);
+  // 比較時にプランなしで外したコースの案内文。無言で外れると
+  // 「複数選んだのに1件しか出ない」ように見えるため、名前付きで知らせる。
+  const [compareNotice, setCompareNotice] = useState<string | null>(null);
   const [showComparison, setShowComparison] = useState(false);
   const [interstitial, setInterstitial] = useState<InterstitialTarget | null>(
     null
@@ -398,6 +401,7 @@ export default function GolfSearchApp() {
     setSelectedIds([]);
     setShowComparison(false);
     setPlansError(null);
+    setCompareNotice(null);
     setError(null);
     setStatus("searching");
     setPreciseRoutes(new Map<string, PreciseRouteEntry>());
@@ -494,7 +498,17 @@ export default function GolfSearchApp() {
       return;
     }
     if (comparable.length !== selectedIds.length) {
+      // プランがないコースを外したことを、名前付きで知らせる。
+      // 知らせずに外すと「複数選んだのに1件しか出ない」ように見える。
+      const droppedNames = selectedIds
+        .filter((id) => !comparable.includes(id))
+        .map((id) => courses.find((c) => c.id === id)?.name ?? `コースID ${id}`);
+      setCompareNotice(
+        `「${droppedNames.join("」「")}」は${lastSearch.playDate}のプランがないため、比較から外しました。`
+      );
       setSelectedIds(comparable);
+    } else {
+      setCompareNotice(null);
     }
     setShowComparison(true);
     // 比較対象の交通費を精密計算する(失敗時は概算のまま)
@@ -586,6 +600,11 @@ export default function GolfSearchApp() {
 
           {showComparison && lastSearch && (
             <div ref={comparisonRef}>
+              {compareNotice && (
+                <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                  {compareNotice}
+                </p>
+              )}
               <PlanComparison
                 courses={selectedCourses}
                 plansByCourse={plansByCourse}
