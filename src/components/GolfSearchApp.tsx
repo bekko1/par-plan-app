@@ -17,6 +17,7 @@ import {
 } from "@/lib/transport/haversine";
 import { MAX_COMPARE_COURSES } from "@/lib/ui/presets";
 import { hasBookablePlan, normalizeCourseItem, normalizePlanRow } from "@/lib/ui/normalize";
+import { TRANSIT_MODE_ENABLED } from "@/lib/ui/types";
 import type {
   CoursePlans,
   CourseSummary,
@@ -168,8 +169,10 @@ export default function GolfSearchApp() {
   }, [fuelSettings, fuelSettingsLoaded]);
 
   // 交通費モードをlocalStorageから復元し、変更時に保存する。
+  // 電車・バスモードは一旦非表示のため、TRANSIT_MODE_ENABLED が false の
+  // ときは保存済みの transit も含め常に drive にする。
   useEffect(() => {
-    setTransportMode(loadTransportMode());
+    setTransportMode(TRANSIT_MODE_ENABLED ? loadTransportMode() : "drive");
   }, []);
   useEffect(() => {
     try {

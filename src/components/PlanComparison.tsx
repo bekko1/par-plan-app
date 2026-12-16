@@ -19,6 +19,7 @@ import type {
   TransportEstimate,
   TransportMode,
 } from "@/lib/ui/types";
+import { TRANSIT_MODE_ENABLED } from "@/lib/ui/types";
 
 interface PlanComparisonProps {
   courses: CourseSummary[];
@@ -196,36 +197,40 @@ export default function PlanComparison({
       </p>
 
       <div className="mt-3 flex flex-wrap items-end gap-3 rounded-lg border border-neutral-200 bg-white p-3 text-xs text-neutral-600">
-        <div
-          className="flex overflow-hidden rounded-lg border border-neutral-300"
-          role="group"
-          aria-label="交通費の計算モード"
-        >
-          <button
-            type="button"
-            onClick={() => onTransportModeChange("drive")}
-            aria-pressed={transportMode === "drive"}
-            className={`px-3 py-1.5 text-xs font-bold ${
-              transportMode === "drive"
-                ? "bg-green-700 text-white"
-                : "bg-white text-neutral-600 hover:bg-neutral-50"
-            }`}
+        {/* 電車・バス切替は一旦非表示(TRANSIT_MODE_ENABLED が false の間は
+            車モード固定)。運賃が取れるようになったらフラグを戻すだけ。 */}
+        {TRANSIT_MODE_ENABLED && (
+          <div
+            className="flex overflow-hidden rounded-lg border border-neutral-300"
+            role="group"
+            aria-label="交通費の計算モード"
           >
-            車
-          </button>
-          <button
-            type="button"
-            onClick={() => onTransportModeChange("transit")}
-            aria-pressed={transportMode === "transit"}
-            className={`px-3 py-1.5 text-xs font-bold ${
-              transportMode === "transit"
-                ? "bg-green-700 text-white"
-                : "bg-white text-neutral-600 hover:bg-neutral-50"
-            }`}
-          >
-            電車・バス
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => onTransportModeChange("drive")}
+              aria-pressed={transportMode === "drive"}
+              className={`px-3 py-1.5 text-xs font-bold ${
+                transportMode === "drive"
+                  ? "bg-green-700 text-white"
+                  : "bg-white text-neutral-600 hover:bg-neutral-50"
+              }`}
+            >
+              車
+            </button>
+            <button
+              type="button"
+              onClick={() => onTransportModeChange("transit")}
+              aria-pressed={transportMode === "transit"}
+              className={`px-3 py-1.5 text-xs font-bold ${
+                transportMode === "transit"
+                  ? "bg-green-700 text-white"
+                  : "bg-white text-neutral-600 hover:bg-neutral-50"
+              }`}
+            >
+              電車・バス
+            </button>
+          </div>
+        )}
         {transportMode === "drive" ? (
           <>
             <label className="flex items-center gap-1.5">

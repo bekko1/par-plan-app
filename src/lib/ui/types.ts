@@ -62,6 +62,13 @@ export interface CoursePlans {
 /** 交通費の計算モード。drive: 車(ガソリン代+高速料金)、transit: 電車・バス運賃。 */
 export type TransportMode = "drive" | "transit";
 
+/**
+ * 電車・バスモードの表示フラグ。Routes APIのTRANSITで運賃が取れない問題が
+ * 未解決のため、一旦 false で非表示にしている。運賃が取れるようになったら
+ * true に戻すだけで復活する(コード自体は残してある)。
+ */
+export const TRANSIT_MODE_ENABLED = false;
+
 /** 出発地→ゴルフ場の往復交通費の試算。 */
 export interface TransportEstimate {
   /** 交通費の計算モード */
