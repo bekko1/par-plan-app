@@ -1,7 +1,6 @@
 import Image from "next/image";
 import GolfSearchApp from "@/components/GolfSearchApp";
 import SystemStatus from "@/components/SystemStatus";
-import { HERO_GOLF_DATA_URI } from "@/lib/heroImage";
 
 /** ゴルフの旗のアイコン。 */
 function FlagIcon() {
@@ -51,15 +50,14 @@ export default function HomePage() {
     <main className="flex min-h-screen flex-col bg-[#f2f7f0]">
       <header className="relative overflow-hidden">
         <Image
-          src={HERO_GOLF_DATA_URI}
+          src="/hero-golf.jpg"
           alt="朝のゴルフコース"
           fill
           priority
-          unoptimized
           className="object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-green-950/80 via-green-950/30 to-green-950/10" />
-        <div className="relative mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+        <div className="relative mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-20">
           <div className="flex items-center gap-2">
             <FlagIcon />
             <h1 className="text-2xl font-bold text-white drop-shadow sm:text-3xl">
