@@ -136,7 +136,11 @@ export default function CourseResults({
               ? minPrice + transport.totalCostYen
               : null;
           const selected = selectedIds.includes(course.id);
+          // プラン取得中は選択ボタンを無効化する。取得前に選べてしまうと、
+          // あとで「この日のプランなし」と分かったコースが選択されたままになり、
+          // 比較時に無言で外れて「1件しか出ない」ように見えるため。
           const selectDisabled =
+            plansLoading ||
             (!selected && selectedIds.length >= MAX_COMPARE_COURSES) ||
             (noPlans && !selected);
           return (
