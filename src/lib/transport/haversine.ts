@@ -66,3 +66,21 @@ export function totalTransportCostYen(
 ): number {
   return fuelCost + (tollCostYen ?? 0);
 }
+
+/** 総額の計算に使える交通費が確定しているか。電車・バスで運賃が未取得なら false。 */
+export function transportTotalKnown(t: {
+  mode: "drive" | "transit";
+  transitFareYen: number | null;
+}): boolean {
+  return t.mode !== "transit" || t.transitFareYen != null;
+}
+
+/** 秒を「約◯時間◯分」「約◯分」の表示にする。 */
+export function formatDurationMinutes(totalSeconds: number | null): string {
+  if (totalSeconds == null) return "所要時間不明";
+  const minutes = Math.round(totalSeconds / 60);
+  if (minutes < 60) return `約${minutes}分`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `約${hours}時間` : `約${hours}時間${rest}分`;
+}
