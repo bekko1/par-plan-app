@@ -106,3 +106,98 @@ export async function computePreciseRoute(
     tollYen: tollYen != null ? Math.round(tollYen) : null,
   };
 }
+
+export interface PreciseTransitRoute {
+  /** 片道の移動距離(m)。電車・バスの乗車区間+徒歩を含む */
+  distanceMeters: number;
+  /** 片道の所要時間(秒)。取得できない場合は null */
+  durationSeconds: number | null;
+  /** 片道の運賃(円)。運賃データがないルートでは null */
+  fareYen: number | null;
+}
+
+interface TransitRoutesApiResponse {
+  routes?: Array<{
+    distanceMeters?: number;
+    duration?: string;
+    travelAdvisory?: {
+      transitFare?: {
+        estimatedPrice?: {
+          currencyCode?: string;
+          units?: string;
+          nanos?: number;
+        };
+      };
+    };
+  }>;
+}
+
+/**
+ * Google Maps Routes API による電車・バスの精密なルート計算。
+ * travelMode: "TRANSIT" で運賃(travelAdvisory.transitFare)を取得する。
+ * departureTime を渡すとその時刻のダイヤで計算する(未指定時は現在時刻)。
+ * 最寄り駅からゴルフ場までのクラブバス・送迎は運賃に含まれない場合がある。
+ */
+export async function computePreciseTransitRoute(
+  origin: LatLon,
+  destination: LatLon,
+  departureTime?: string
+): Promise<PreciseTransitRoute> {
+  const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+  if (!apiKey) {
+    throw new Error("GOOGLE_MAPS_API_KEY が未設定です");
+  }
+
+  const res = await fetch("https://routes.googleapis.com/directions/v2:routes", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": apiKey,
+      "X-Goog-FieldMask":
+        "routes.distanceMeters,routes.duration,routes.travelAdvisory.transitFare",
+    },
+    body: JSON.stringify({
+      origin: {
+        location: {
+          latLng: { latitude: origin.latitude, longitude: origin.longitude },
+        },
+      },
+      destination: {
+        location: {
+          latLng: {
+            latitude: destination.latitude,
+            longitude: destination.longitude,
+          },
+        },
+      },
+      travelMode: "TRANSIT",
+      ...(departureTime ? { departureTime } : {}),
+      languageCode: "ja",
+    }),
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Google Maps Routes API error: ${res.status} ${body}`);
+  }
+
+  const data = (await res.json()) as TransitRoutesApiResponse;
+  const route = data.routes?.[0];
+  if (!route || route.distanceMeters == null) {
+    throw new Error("ルートが見つかりませんでした");
+  }
+
+  const estimatedPrice = route.travelAdvisory?.transitFare?.estimatedPrice;
+  const fareYen =
+    estimatedPrice && estimatedPrice.currencyCode === "JPY"
+      ? Number(estimatedPrice.units ?? 0) +
+        Number(estimatedPrice.nanos ?? 0) / 1e9
+      : null;
+
+  return {
+    distanceMeters: route.distanceMeters,
+    durationSeconds: parseDurationSeconds(route.duration),
+    fareYen: fareYen != null ? Math.round(fareYen) : null,
+  };
+}

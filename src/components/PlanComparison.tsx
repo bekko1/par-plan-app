@@ -7,12 +7,17 @@ import {
   stockStatusLabel,
 } from "@/lib/ui/presets";
 import { comparePlansByPrice, minPlanPrice } from "@/lib/ui/normalize";
+import {
+  formatDurationMinutes,
+  transportTotalKnown,
+} from "@/lib/transport/haversine";
 import type {
   CoursePlans,
   CourseSummary,
   FuelSettings,
   NormalizedPlan,
   TransportEstimate,
+  TransportMode,
 } from "@/lib/ui/types";
 
 interface PlanComparisonProps {
@@ -27,6 +32,9 @@ interface PlanComparisonProps {
   transportByCourse: Map<number, TransportEstimate>;
   fuelSettings: FuelSettings;
   onFuelSettingsChange: (settings: FuelSettings) => void;
+  /** 交通費の計算モード(車 / 電車・バス) */
+  transportMode: TransportMode;
+  onTransportModeChange: (mode: TransportMode) => void;
   preciseLoading: boolean;
   preciseUnavailable: boolean;
 }
@@ -131,6 +139,8 @@ export default function PlanComparison({
   transportByCourse,
   fuelSettings,
   onFuelSettingsChange,
+  transportMode,
+  onTransportModeChange,
   preciseLoading,
   preciseUnavailable,
 }: PlanComparisonProps) {
@@ -145,7 +155,7 @@ export default function PlanComparison({
         minPrice,
         transport,
         total:
-          minPrice != null && transport
+          minPrice != null && transport && transportTotalKnown(transport)
             ? minPrice + transport.totalCostYen
             : null,
       };
@@ -178,54 +188,97 @@ export default function PlanComparison({
       <p className="mt-1 text-xs leading-relaxed text-neutral-500">
         表示価格は参考価格（楽天GORAのプラン料金）です。在庫・料金は変動するため、
         予約ページで最新情報を確認してください。総額は最安プラン +
-        往復の交通費（ガソリン代＋高速料金）です。
+        往復の交通費
+        {transportMode === "transit"
+          ? "（電車・バス運賃）"
+          : "（ガソリン代＋高速料金）"}
+        です。
       </p>
 
       <div className="mt-3 flex flex-wrap items-end gap-3 rounded-lg border border-neutral-200 bg-white p-3 text-xs text-neutral-600">
-        <label className="flex items-center gap-1.5">
-          ガソリン単価
-          <input
-            type="number"
-            min={50}
-            max={500}
-            value={fuelSettings.fuelPriceYenPerLiter}
-            onChange={(e) => {
-              const value = Number(e.target.value);
-              if (Number.isNaN(value)) return;
-              onFuelSettingsChange({
-                ...fuelSettings,
-                fuelPriceYenPerLiter: value,
-              });
-            }}
-            className="w-20 rounded border border-neutral-300 px-2 py-1 text-right text-sm"
-            aria-label="ガソリン単価（円/L）"
-          />
-          円/L
-        </label>
-        <label className="flex items-center gap-1.5">
-          燃費
-          <input
-            type="number"
-            min={3}
-            max={50}
-            step={0.5}
-            value={fuelSettings.fuelEfficiencyKmPerLiter}
-            onChange={(e) => {
-              const value = Number(e.target.value);
-              if (Number.isNaN(value)) return;
-              onFuelSettingsChange({
-                ...fuelSettings,
-                fuelEfficiencyKmPerLiter: value,
-              });
-            }}
-            className="w-16 rounded border border-neutral-300 px-2 py-1 text-right text-sm"
-            aria-label="燃費（km/L）"
-          />
-          km/L
-        </label>
-        <span className="text-neutral-400">
-          交通費は往復で試算。高速料金は精密計算でのみ表示します（ETC割引は反映されません）。
-        </span>
+        <div
+          className="flex overflow-hidden rounded-lg border border-neutral-300"
+          role="group"
+          aria-label="交通費の計算モード"
+        >
+          <button
+            type="button"
+            onClick={() => onTransportModeChange("drive")}
+            aria-pressed={transportMode === "drive"}
+            className={`px-3 py-1.5 text-xs font-bold ${
+              transportMode === "drive"
+                ? "bg-green-700 text-white"
+                : "bg-white text-neutral-600 hover:bg-neutral-50"
+            }`}
+          >
+            車
+          </button>
+          <button
+            type="button"
+            onClick={() => onTransportModeChange("transit")}
+            aria-pressed={transportMode === "transit"}
+            className={`px-3 py-1.5 text-xs font-bold ${
+              transportMode === "transit"
+                ? "bg-green-700 text-white"
+                : "bg-white text-neutral-600 hover:bg-neutral-50"
+            }`}
+          >
+            電車・バス
+          </button>
+        </div>
+        {transportMode === "drive" ? (
+          <>
+            <label className="flex items-center gap-1.5">
+              ガソリン単価
+              <input
+                type="number"
+                min={50}
+                max={500}
+                value={fuelSettings.fuelPriceYenPerLiter}
+                onChange={(e) => {
+                  const value = Number(e.target.value);
+                  if (Number.isNaN(value)) return;
+                  onFuelSettingsChange({
+                    ...fuelSettings,
+                    fuelPriceYenPerLiter: value,
+                  });
+                }}
+                className="w-20 rounded border border-neutral-300 px-2 py-1 text-right text-sm"
+                aria-label="ガソリン単価（円/L）"
+              />
+              円/L
+            </label>
+            <label className="flex items-center gap-1.5">
+              燃費
+              <input
+                type="number"
+                min={3}
+                max={50}
+                step={0.5}
+                value={fuelSettings.fuelEfficiencyKmPerLiter}
+                onChange={(e) => {
+                  const value = Number(e.target.value);
+                  if (Number.isNaN(value)) return;
+                  onFuelSettingsChange({
+                    ...fuelSettings,
+                    fuelEfficiencyKmPerLiter: value,
+                  });
+                }}
+                className="w-16 rounded border border-neutral-300 px-2 py-1 text-right text-sm"
+                aria-label="燃費（km/L）"
+              />
+              km/L
+            </label>
+            <span className="text-neutral-400">
+              交通費は往復で試算。高速料金は精密計算でのみ表示します（ETC割引は反映されません）。
+            </span>
+          </>
+        ) : (
+          <span className="text-neutral-400">
+            運賃はGoogle
+            Mapsの乗換案内から取得します（プレー日8時出発で計算）。最寄り駅からゴルフ場までのクラブバス・送迎は運賃に含まれない場合があります。
+          </span>
+        )}
       </div>
 
       {preciseLoading && (
@@ -235,7 +288,9 @@ export default function PlanComparison({
       )}
       {preciseUnavailable && (
         <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-          交通費の精密計算を利用できませんでした。概算（直線距離ベース・高速料金なし）を表示しています。
+          {transportMode === "transit"
+            ? "電車・バス運賃の精密計算を利用できませんでした。運賃は総額に含まれていません。車モードに切り替えるとガソリン代ベースの概算を表示します。"
+            : "交通費の精密計算を利用できませんでした。概算（直線距離ベース・高速料金なし）を表示しています。"}
         </p>
       )}
 
@@ -297,22 +352,52 @@ export default function PlanComparison({
                 </p>
                 {transport && (
                   <div className="mt-2 rounded bg-neutral-50 p-2.5 text-xs leading-relaxed text-neutral-600">
-                    <p>
-                      最安プラン{" "}
-                      {minPrice != null ? formatYen(minPrice) : "料金不明"}
-                      {" + "}
-                      交通費（往復）{formatYen(transport.totalCostYen)}
-                      {transport.precise ? "（精密計算）" : "（概算）"}
-                    </p>
-                    <p className="mt-0.5 text-neutral-500">
-                      往復 約{Math.round(transport.roundTripKm)}km / ガソリン代{" "}
-                      {formatYen(transport.fuelCostYen)}
-                      {" / "}
-                      高速料金{" "}
-                      {transport.tollCostYen != null
-                        ? formatYen(transport.tollCostYen)
-                        : "精密計算で表示"}
-                    </p>
+                    {transport.mode === "transit" &&
+                    transport.transitFareYen == null ? (
+                      <p>
+                        最安プラン{" "}
+                        {minPrice != null ? formatYen(minPrice) : "料金不明"}
+                        {" + "}
+                        電車・バス運賃（往復）は取得できませんでした
+                        {transport.precise ? "" : "（比較で精密計算します）"}
+                      </p>
+                    ) : (
+                      <>
+                        <p>
+                          最安プラン{" "}
+                          {minPrice != null ? formatYen(minPrice) : "料金不明"}
+                          {" + "}
+                          交通費（往復）
+                          {formatYen(transport.totalCostYen)}
+                          {transport.precise ? "（精密計算）" : "（概算）"}
+                        </p>
+                        <p className="mt-0.5 text-neutral-500">
+                          {transport.mode === "transit" ? (
+                            <>
+                              往復 約{Math.round(transport.roundTripKm)}km /
+                              電車・バス運賃{" "}
+                              {transport.transitFareYen != null
+                                ? formatYen(transport.transitFareYen)
+                                : "不明"}
+                              {" / "}
+                              片道{" "}
+                              {formatDurationMinutes(transport.durationSeconds)}
+                            </>
+                          ) : (
+                            <>
+                              往復 約{Math.round(transport.roundTripKm)}km /
+                              ガソリン代{" "}
+                              {formatYen(transport.fuelCostYen)}
+                              {" / "}
+                              高速料金{" "}
+                              {transport.tollCostYen != null
+                                ? formatYen(transport.tollCostYen)
+                                : "精密計算で表示"}
+                            </>
+                          )}
+                        </p>
+                      </>
+                    )}
                   </div>
                 )}
 

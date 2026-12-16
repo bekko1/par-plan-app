@@ -59,15 +59,24 @@ export interface CoursePlans {
   reserveUrlPcBase: string | null;
 }
 
+/** 交通費の計算モード。drive: 車(ガソリン代+高速料金)、transit: 電車・バス運賃。 */
+export type TransportMode = "drive" | "transit";
+
 /** 出発地→ゴルフ場の往復交通費の試算。 */
 export interface TransportEstimate {
+  /** 交通費の計算モード */
+  mode: TransportMode;
   /** 往復の走行距離(km)。Haversine概算時は直線距離×1.3の目安 */
   roundTripKm: number;
-  /** 往復のガソリン代(円) */
+  /** 往復のガソリン代(円)。電車・バスモードでは 0 */
   fuelCostYen: number;
   /** 往復の高速料金(円)。精密計算でのみ取得でき、なければ null */
   tollCostYen: number | null;
-  /** 往復の交通費合計(円) = ガソリン代 + 高速料金(不明時はガソリン代のみ) */
+  /** 往復の電車・バス運賃(円)。電車・バスモードの精密計算でのみ取得でき、なければ null */
+  transitFareYen: number | null;
+  /** 片道の所要時間(秒)。電車・バスモードの精密計算でのみ取得でき、なければ null */
+  durationSeconds: number | null;
+  /** 往復の交通費合計(円)。車: ガソリン代 + 高速料金(不明時はガソリン代のみ)。電車・バス: 運賃(未取得時は 0 で、総額には使わない) */
   totalCostYen: number;
   /** true: Routes APIによる精密計算 / false: Haversine概算 */
   precise: boolean;

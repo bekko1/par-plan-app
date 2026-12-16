@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { formatYen, MAX_COMPARE_COURSES } from "@/lib/ui/presets";
 import { hasBookablePlan, minPlanPrice } from "@/lib/ui/normalize";
+import { transportTotalKnown } from "@/lib/transport/haversine";
 import type {
   CoursePlans,
   CourseSummary,
@@ -25,7 +26,7 @@ interface CourseResultsProps {
   onOpenCalendar: (course: CourseSummary) => void;
 }
 
-/** プラン最安値 + 交通費概算の総額。どちらか欠ければ null。 */
+/** プラン最安値 + 交通費概算の総額。どちらか欠ければ null。電車・バスで運賃未取得の場合は総額を出さない。 */
 function totalEstimate(
   course: CourseSummary,
   plansByCourse: Map<number, CoursePlans>,
@@ -34,6 +35,7 @@ function totalEstimate(
   const minPrice = minPlanPrice(plansByCourse.get(course.id)?.plans ?? []);
   const transport = transportByCourse.get(course.id);
   if (minPrice == null || !transport) return null;
+  if (!transportTotalKnown(transport)) return null;
   return minPrice + transport.totalCostYen;
 }
 
@@ -130,7 +132,7 @@ export default function CourseResults({
           const noPlans = hasPlans === false && !plansLoading;
           const transport = transportByCourse.get(course.id);
           const total =
-            minPrice != null && transport
+            minPrice != null && transport && transportTotalKnown(transport)
               ? minPrice + transport.totalCostYen
               : null;
           const selected = selectedIds.includes(course.id);
@@ -197,14 +199,35 @@ export default function CourseResults({
                 </p>
                 {transport && (
                   <p className="mt-1 text-xs leading-relaxed text-neutral-500">
-                    交通費概算（往復・ガソリン代のみ）{" "}
-                    {formatYen(transport.totalCostYen)}
-                    {total != null && (
+                    {transport.mode === "transit" ? (
+                      transport.transitFareYen != null ? (
+                        <>
+                          電車・バス運賃（往復）{" "}
+                          {formatYen(transport.transitFareYen)}
+                          {total != null && (
+                            <>
+                              {" / "}
+                              <span className="font-bold text-neutral-700">
+                                総額概算 {formatYen(total)}
+                              </span>
+                            </>
+                          )}
+                        </>
+                      ) : (
+                        "電車・バス運賃は比較画面で計算します"
+                      )
+                    ) : (
                       <>
-                        {" / "}
-                        <span className="font-bold text-neutral-700">
-                          総額概算 {formatYen(total)}
-                        </span>
+                        交通費概算（往復・ガソリン代のみ）{" "}
+                        {formatYen(transport.totalCostYen)}
+                        {total != null && (
+                          <>
+                            {" / "}
+                            <span className="font-bold text-neutral-700">
+                              総額概算 {formatYen(total)}
+                            </span>
+                          </>
+                        )}
                       </>
                     )}
                   </p>

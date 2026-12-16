@@ -24,6 +24,7 @@ import type {
   NormalizedPlan,
   SearchParams,
   TransportEstimate,
+  TransportMode,
 } from "@/lib/ui/types";
 
 /** APIのエラーレスポンス {status:"error", message} から文言を抜く */
@@ -73,12 +74,39 @@ function loadFuelSettings(): FuelSettings {
   }
 }
 
+/** 交通費モードのlocalStorageキー。サーバーには送らない(プライバシー方針)。 */
+const TRANSPORT_MODE_KEY = "parplan:transport-mode";
+
+function loadTransportMode(): TransportMode {
+  try {
+    return localStorage.getItem(TRANSPORT_MODE_KEY) === "transit"
+      ? "transit"
+      : "drive";
+  } catch {
+    return "drive";
+  }
+}
+
+/** プレー日の朝8時(JST)をRoutes API用のRFC3339文字列にする。 */
+function playDateDepartureTime(playDate: string): string {
+  return `${playDate}T08:00:00+09:00`;
+}
+
 type SearchStatus = "idle" | "searching" | "done" | "error";
 
-/** Routes APIによる精密ルート(往復換算して保持)。 */
+/** Routes APIによる精密ルート(往復換算して保持)。車と電車・バスで別々に持つ。 */
 interface PreciseRouteEntry {
+  mode: TransportMode;
   roundTripKm: number;
   tollCostYen: number | null;
+  /** 往復の電車・バス運賃(円)。運賃データがない場合は null */
+  transitFareYen: number | null;
+  /** 片道の所要時間(秒)。電車・バスのみ */
+  durationSeconds: number | null;
+}
+
+function preciseRouteKey(courseId: number, mode: TransportMode): string {
+  return `${courseId}:${mode}`;
 }
 
 /**
@@ -107,9 +135,11 @@ export default function GolfSearchApp() {
   const [fuelSettings, setFuelSettings] =
     useState<FuelSettings>(DEFAULT_FUEL_SETTINGS);
   const [fuelSettingsLoaded, setFuelSettingsLoaded] = useState(false);
+  const [transportMode, setTransportMode] =
+    useState<TransportMode>("drive");
   const [preciseRoutes, setPreciseRoutes] = useState<
-    Map<number, PreciseRouteEntry>
-  >(() => new Map<number, PreciseRouteEntry>());
+    Map<string, PreciseRouteEntry>
+  >(() => new Map<string, PreciseRouteEntry>());
   const [preciseLoading, setPreciseLoading] = useState(false);
   const [preciseUnavailable, setPreciseUnavailable] = useState(false);
   const comparisonRef = useRef<HTMLDivElement>(null);
@@ -137,14 +167,43 @@ export default function GolfSearchApp() {
     }
   }, [fuelSettings, fuelSettingsLoaded]);
 
+  // 交通費モードをlocalStorageから復元し、変更時に保存する。
+  useEffect(() => {
+    setTransportMode(loadTransportMode());
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem(TRANSPORT_MODE_KEY, transportMode);
+    } catch {
+      // 保存失敗は無視する(表示には影響しない)
+    }
+  }, [transportMode]);
+
   // コースごとの交通費試算。精密ルートがあればそれを使い、
   // なければHaversine概算を使う。燃費設定の変更で再計算する。
+  // 電車・バスモードでは運賃は精密計算でのみ取得できるため、
+  // 未取得の間は運賃不明(transitFareYen: null)として扱う。
   const transportByCourse = useMemo(() => {
     const map = new Map<number, TransportEstimate>();
     if (!lastSearch) return map;
     for (const course of courses) {
       if (course.latitude == null || course.longitude == null) continue;
-      const precise = preciseRoutes.get(course.id);
+      const precise = preciseRoutes.get(
+        preciseRouteKey(course.id, transportMode)
+      );
+      if (precise && transportMode === "transit") {
+        map.set(course.id, {
+          mode: "transit",
+          roundTripKm: precise.roundTripKm,
+          fuelCostYen: 0,
+          tollCostYen: null,
+          transitFareYen: precise.transitFareYen,
+          durationSeconds: precise.durationSeconds,
+          totalCostYen: precise.transitFareYen ?? 0,
+          precise: true,
+        });
+        continue;
+      }
       if (precise) {
         const fuel = fuelCostYen(
           precise.roundTripKm,
@@ -152,9 +211,12 @@ export default function GolfSearchApp() {
           fuelSettings.fuelEfficiencyKmPerLiter
         );
         map.set(course.id, {
+          mode: "drive",
           roundTripKm: precise.roundTripKm,
           fuelCostYen: fuel,
           tollCostYen: precise.tollCostYen,
+          transitFareYen: null,
+          durationSeconds: null,
           totalCostYen: totalTransportCostYen(fuel, precise.tollCostYen),
           precise: true,
         });
@@ -167,21 +229,37 @@ export default function GolfSearchApp() {
         course.longitude
       );
       const roundTripKm = estimateRoundTripKm(straightKm);
+      if (transportMode === "transit") {
+        map.set(course.id, {
+          mode: "transit",
+          roundTripKm,
+          fuelCostYen: 0,
+          tollCostYen: null,
+          transitFareYen: null,
+          durationSeconds: null,
+          totalCostYen: 0,
+          precise: false,
+        });
+        continue;
+      }
       const fuel = fuelCostYen(
         roundTripKm,
         fuelSettings.fuelPriceYenPerLiter,
         fuelSettings.fuelEfficiencyKmPerLiter
       );
       map.set(course.id, {
+        mode: "drive",
         roundTripKm,
         fuelCostYen: fuel,
         tollCostYen: null,
+        transitFareYen: null,
+        durationSeconds: null,
         totalCostYen: totalTransportCostYen(fuel, null),
         precise: false,
       });
     }
     return map;
-  }, [courses, lastSearch, fuelSettings, preciseRoutes]);
+  }, [courses, lastSearch, fuelSettings, preciseRoutes, transportMode]);
 
   const fetchPlans = async (
     courseIds: number[],
@@ -208,7 +286,9 @@ export default function GolfSearchApp() {
   /** 選択コースの精密ルートを Routes API で取得する。失敗時は概算のままにする。 */
   const fetchPreciseRoutes = async (ids: number[]) => {
     if (!lastSearch || ids.length === 0) return;
-    const targets = ids.filter((id) => !preciseRoutes.has(id));
+    const targets = ids.filter(
+      (id) => !preciseRoutes.has(preciseRouteKey(id, transportMode))
+    );
     if (targets.length === 0) return;
     setPreciseLoading(true);
     try {
@@ -231,6 +311,14 @@ export default function GolfSearchApp() {
                   latitude: course.latitude,
                   longitude: course.longitude,
                 },
+                mode: transportMode,
+                ...(transportMode === "transit"
+                  ? {
+                      departureTime: playDateDepartureTime(
+                        lastSearch.playDate
+                      ),
+                    }
+                  : {}),
               }),
             });
             const data: unknown = await res.json().catch(() => null);
@@ -245,11 +333,21 @@ export default function GolfSearchApp() {
             const distanceMeters = (data as { distanceMeters: number })
               .distanceMeters;
             const tollYen = (data as { tollYen?: unknown }).tollYen;
+            const fareYen = (data as { fareYen?: unknown }).fareYen;
+            const durationSeconds = (data as { durationSeconds?: unknown })
+              .durationSeconds;
             return {
               id,
+              mode: transportMode,
               roundTripKm: (distanceMeters / 1000) * 2,
               tollCostYen:
                 typeof tollYen === "number" ? Math.round(tollYen * 2) : null,
+              transitFareYen:
+                typeof fareYen === "number" ? Math.round(fareYen * 2) : null,
+              durationSeconds:
+                typeof durationSeconds === "number"
+                  ? durationSeconds
+                  : null,
             };
           } catch {
             return null;
@@ -266,9 +364,12 @@ export default function GolfSearchApp() {
       setPreciseRoutes((prev) => {
         const next = new Map(prev);
         for (const entry of succeeded) {
-          next.set(entry.id, {
+          next.set(preciseRouteKey(entry.id, entry.mode), {
+            mode: entry.mode,
             roundTripKm: entry.roundTripKm,
             tollCostYen: entry.tollCostYen,
+            transitFareYen: entry.transitFareYen,
+            durationSeconds: entry.durationSeconds,
           });
         }
         return next;
@@ -277,6 +378,15 @@ export default function GolfSearchApp() {
       setPreciseLoading(false);
     }
   };
+
+  // 比較表示中に交通費モードを切り替えたら、そのモードの精密ルートを取り直す。
+  useEffect(() => {
+    if (!showComparison || selectedIds.length === 0) return;
+    setPreciseUnavailable(false);
+    void fetchPreciseRoutes(selectedIds);
+    // モード切替時のみ実行する(比較対象の変更は handleCompare が担う)。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transportMode]);
 
   const handleSearch = async (params: SearchParams) => {
     setLastSearch(params);
@@ -287,7 +397,7 @@ export default function GolfSearchApp() {
     setPlansError(null);
     setError(null);
     setStatus("searching");
-    setPreciseRoutes(new Map<number, PreciseRouteEntry>());
+    setPreciseRoutes(new Map<string, PreciseRouteEntry>());
     setPreciseUnavailable(false);
     try {
       const query = new URLSearchParams({
@@ -483,6 +593,8 @@ export default function GolfSearchApp() {
                 transportByCourse={transportByCourse}
                 fuelSettings={fuelSettings}
                 onFuelSettingsChange={setFuelSettings}
+                transportMode={transportMode}
+                onTransportModeChange={setTransportMode}
                 preciseLoading={preciseLoading}
                 preciseUnavailable={preciseUnavailable}
               />
