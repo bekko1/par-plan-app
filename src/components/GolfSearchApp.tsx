@@ -5,7 +5,6 @@ import SearchForm from "@/components/SearchForm";
 import CourseResults from "@/components/CourseResults";
 import type { SortMode } from "@/components/CourseResults";
 import PlanComparison from "@/components/PlanComparison";
-import SystemStatus from "@/components/SystemStatus";
 import InterstitialModal from "@/components/InterstitialModal";
 import type { InterstitialTarget } from "@/components/InterstitialModal";
 import {
@@ -415,7 +414,6 @@ export default function GolfSearchApp() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <div className="space-y-4">
-        <SystemStatus />
         <SearchForm disabled={status === "searching"} onSearch={handleSearch} />
       </div>
 
