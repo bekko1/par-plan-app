@@ -154,7 +154,7 @@ export async function computePreciseTransitRoute(
       "Content-Type": "application/json",
       "X-Goog-Api-Key": apiKey,
       "X-Goog-FieldMask":
-        "routes.distanceMeters,routes.duration,routes.travelAdvisory.transitFare",
+        "routes.distanceMeters,routes.duration,routes.travel_advisory.transitFare",
     },
     body: JSON.stringify({
       origin: {
@@ -185,7 +185,10 @@ export async function computePreciseTransitRoute(
   const data = (await res.json()) as TransitRoutesApiResponse;
   const route = data.routes?.[0];
   if (!route || route.distanceMeters == null) {
-    throw new Error("ルートが見つかりませんでした");
+    // デバッグ用: Googleからの生レスポンスをエラーに含める(原因切り分け後に除去する)。
+    throw new Error(
+      `ルートが見つかりませんでした: ${JSON.stringify(data).slice(0, 600)}`
+    );
   }
 
   const estimatedPrice = route.travelAdvisory?.transitFare?.estimatedPrice;
