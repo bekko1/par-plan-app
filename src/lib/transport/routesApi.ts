@@ -154,7 +154,7 @@ export async function computePreciseTransitRoute(
       "Content-Type": "application/json",
       "X-Goog-Api-Key": apiKey,
       "X-Goog-FieldMask":
-        "routes.distanceMeters,routes.duration,routes.travel_advisory.transitFare",
+        "routes.*",
     },
     body: JSON.stringify({
       origin: {
