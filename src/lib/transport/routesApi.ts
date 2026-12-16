@@ -27,14 +27,38 @@ interface RoutesApiResponse {
     duration?: string;
     travelAdvisory?: {
       tollInfo?: {
-        estimatedPrice?: {
-          currencyCode?: string;
-          units?: string;
-          nanos?: number;
-        };
+        // Googleは estimatedPrice を Money の配列で返す(公式ドキュメントの
+        // 応答例を参照)。単独オブジェクトで返る場合にも備えて両対応にする。
+        estimatedPrice?: Money | Money[];
       };
     };
   }>;
+}
+
+/** Googleの Money 型(estimatedPrice の要素)。units+ナノで金額を表す。 */
+interface Money {
+  currencyCode?: string;
+  units?: string;
+  nanos?: number;
+}
+
+/**
+ * estimatedPrice(配列または単独オブジェクト)から円換算する。
+ * JPYのものを優先し、なければ先頭のものを使う。なければ null。
+ */
+function priceToYen(
+  estimatedPrice: Money | Money[] | undefined
+): number | null {
+  if (estimatedPrice == null) return null;
+  const list = Array.isArray(estimatedPrice)
+    ? estimatedPrice
+    : [estimatedPrice];
+  const price =
+    list.find((p) => p.currencyCode === "JPY") ?? list[0];
+  if (!price || price.currencyCode !== "JPY") return null;
+  return (
+    Number(price.units ?? 0) + Number(price.nanos ?? 0) / 1e9
+  );
 }
 
 function parseDurationSeconds(duration: string | undefined): number | null {
@@ -93,12 +117,9 @@ export async function computePreciseRoute(
     throw new Error("ルートが見つかりませんでした");
   }
 
-  const estimatedPrice = route.travelAdvisory?.tollInfo?.estimatedPrice;
-  const tollYen =
-    estimatedPrice && estimatedPrice.currencyCode === "JPY"
-      ? Number(estimatedPrice.units ?? 0) +
-        Number(estimatedPrice.nanos ?? 0) / 1e9
-      : null;
+  const tollYen = priceToYen(
+    route.travelAdvisory?.tollInfo?.estimatedPrice
+  );
 
   return {
     distanceMeters: route.distanceMeters,
@@ -122,11 +143,8 @@ interface TransitRoutesApiResponse {
     duration?: string;
     travelAdvisory?: {
       transitFare?: {
-        estimatedPrice?: {
-          currencyCode?: string;
-          units?: string;
-          nanos?: number;
-        };
+        // estimatedPrice は Money の配列で返る(高速料金の tollInfo と同じ形)。
+        estimatedPrice?: Money | Money[];
       };
     };
   }>;
@@ -154,8 +172,7 @@ export async function computePreciseTransitRoute(
       "Content-Type": "application/json",
       "X-Goog-Api-Key": apiKey,
       "X-Goog-FieldMask":
-        // 切り分け用: 公式ドキュメントの全フィールド指定 "*"
-        "*",
+        "routes.distanceMeters,routes.duration,routes.travel_advisory.transitFare",
     },
     body: JSON.stringify({
       origin: {
@@ -192,12 +209,9 @@ export async function computePreciseTransitRoute(
     );
   }
 
-  const estimatedPrice = route.travelAdvisory?.transitFare?.estimatedPrice;
-  const fareYen =
-    estimatedPrice && estimatedPrice.currencyCode === "JPY"
-      ? Number(estimatedPrice.units ?? 0) +
-        Number(estimatedPrice.nanos ?? 0) / 1e9
-      : null;
+  const fareYen = priceToYen(
+    route.travelAdvisory?.transitFare?.estimatedPrice
+  );
 
   return {
     distanceMeters: route.distanceMeters,
