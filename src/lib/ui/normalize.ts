@@ -28,6 +28,18 @@ function asNumber(value: unknown): number | null {
   return typeof value === "number" ? value : null;
 }
 
+/**
+ * レッスン専用の掲載かどうか。GORAはレッスン商品に「【レッスン】」の
+ * 接頭辞を付ける（例: 【レッスン】ＧＥＮーＴＥＮコースレッスン（近畿））。
+ * レッスン商品は GoraPlanSearch にプレーが存在せず常にプランなし
+ * （404 not_found → 空結果）になるうえ、登録住所が運営会社の
+ * オフィス（丸の内）のため交通費の計算も正しくならない。
+ * ラウンドプラン比較の対象外として検索結果から除く。
+ */
+export function isLessonCourse(name: string): boolean {
+  return name.startsWith("【レッスン】");
+}
+
 /** Gora形 or DB行形のコース1件を CourseSummary に揃える。判別できなければ null。 */
 export function normalizeCourseItem(item: unknown): CourseSummary | null {
   if (!isRecord(item)) return null;
@@ -37,6 +49,7 @@ export function normalizeCourseItem(item: unknown): CourseSummary | null {
     typeof item.golfCourseId === "number" &&
     typeof item.golfCourseName === "string"
   ) {
+    if (isLessonCourse(item.golfCourseName)) return null;
     return {
       id: item.golfCourseId,
       name: item.golfCourseName,
@@ -58,6 +71,7 @@ export function normalizeCourseItem(item: unknown): CourseSummary | null {
     typeof item.golf_course_id === "number" &&
     typeof item.golf_course_name === "string"
   ) {
+    if (isLessonCourse(item.golf_course_name)) return null;
     const imageUrls = Array.isArray(item.image_urls)
       ? item.image_urls.filter((u): u is string => typeof u === "string")
       : [];
