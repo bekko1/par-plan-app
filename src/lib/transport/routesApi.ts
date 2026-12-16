@@ -52,7 +52,7 @@ export async function computePreciseRoute(
     throw new Error("GOOGLE_MAPS_API_KEY が未設定です");
   }
 
-  const res = await fetch("https://routes.googleapis.com/directions/v2:routes", {
+  const res = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -148,7 +148,7 @@ export async function computePreciseTransitRoute(
     throw new Error("GOOGLE_MAPS_API_KEY が未設定です");
   }
 
-  const res = await fetch("https://routes.googleapis.com/directions/v2:routes", {
+  const res = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
