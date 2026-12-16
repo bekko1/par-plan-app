@@ -75,15 +75,23 @@ export default function SearchForm({ disabled, onSearch }: SearchFormProps) {
           <span className="mb-1 block text-xs font-medium text-neutral-600">
             プレー日
           </span>
-          <input
-            type="date"
-            className={inputClass}
-            value={playDate}
-            min={toISODate(new Date())}
-            onChange={(e) => setPlayDate(e.target.value)}
-            disabled={disabled}
-            required
-          />
+          {/*
+            WebKitの日付入力は width:100% の指定でも内側のパディング・枠線分
+            だけ幅が広がり、パネルからはみ出すことがある（実機で約28px確認）。
+            そのため枠線・背景・パディングは外側のspanが持ち、input自体は
+            枠線・背景・パディングなしで幅いっぱいに広げる。
+          */}
+          <span className="block min-w-0 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus-within:border-green-600">
+            <input
+              type="date"
+              className="w-full min-w-0 border-0 bg-transparent p-0 text-sm focus:outline-none"
+              value={playDate}
+              min={toISODate(new Date())}
+              onChange={(e) => setPlayDate(e.target.value)}
+              disabled={disabled}
+              required
+            />
+          </span>
         </label>
 
         <label className="block min-w-0">
