@@ -1,6 +1,8 @@
 import "server-only";
 import { getGolfCourseDetail } from "./courseDetail";
-import { searchPlans } from "./planSearch";
+import { searchPlans, asArray } from "./planSearch";
+import { planStocks } from "@/lib/types/gora";
+import type { GoraPlan } from "@/lib/types/gora";
 
 /**
  * アフィリエイトURLの取得方針(2026年8月、公式ドキュメントで確定済み):
@@ -55,8 +57,8 @@ export async function getAffiliatePlanUrls(
   const course = result.items[0];
   if (!course) return [];
 
-  return course.planInfo.flatMap((plan) =>
-    plan.calInfo.map((stock) => ({
+  return asArray<GoraPlan>(course.planInfo).flatMap((plan) =>
+    planStocks(plan).map((stock) => ({
       pc: stock.reservePageUrlPC,
       mobile: stock.reservePageUrlMobile,
     }))

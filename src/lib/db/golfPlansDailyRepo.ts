@@ -1,7 +1,8 @@
 import "server-only";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { planSearchTtlMs, isFresh } from "./ttl";
-import type { GoraPlanSearchGolfCourse, GoraStockStatus } from "@/lib/types/gora";
+import type { GoraPlan, GoraPlanSearchGolfCourse, GoraStockStatus } from "@/lib/types/gora";
+import { planStocks } from "@/lib/types/gora";
 import type { Database } from "@/lib/types/database";
 
 type PlanRow = Database["public"]["Tables"]["golf_plans_daily"]["Row"];
@@ -25,6 +26,13 @@ export async function getFreshPlans(
   return (data ?? []).filter((row) => isFresh(row.fetched_at, ttlMs));
 }
 
+/** GORA API の配列フィールドを配列に揃える（単独オブジェクトで返る場合の対策）。 */
+function toArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (value != null && typeof value === "object") return [value as T];
+  return [];
+}
+
 /** GoraPlanSearchのレスポンス(1コース分)をgolf_plans_dailyの1行に変換する */
 export function toPlanRow(
   course: GoraPlanSearchGolfCourse,
@@ -33,8 +41,12 @@ export function toPlanRow(
   // 同一コース・同一プレー日の在庫情報は複数プラン(planInfo)に跨るため、
   // plans列にはplanInfo全体を、stock_status/stock_countは代表値(最初に見つかった
   // 該当プレー日のcalInfo)を入れる。詳細な在庫はplans jsonbの中を見れば追える。
-  const allStocks = course.planInfo.flatMap((plan) =>
-    plan.calInfo
+  // planInfo が無いコース（その日にプランなし等）が来ても落ちないようにする。
+  // planInfo は1件だけの場合に単独オブジェクトで返ることがあるため配列に揃える。
+  // 在庫は planStocks() で取り出す（実際の API は callInfo 単独オブジェクト）。
+  const planInfo = toArray<GoraPlan>(course.planInfo);
+  const allStocks = planInfo.flatMap((plan) =>
+    planStocks(plan)
       .filter((stock) => stock.playDate === playDate)
       .map((stock) => ({ plan, stock }))
   );
@@ -43,7 +55,7 @@ export function toPlanRow(
   return {
     golf_course_id: course.golfCourseId,
     play_date: playDate,
-    plans: course.planInfo as unknown as unknown[],
+    plans: planInfo as unknown as unknown[],
     stock_status: representative?.stock.stockStatus ?? null,
     stock_count: representative?.stock.stockCount ?? null,
     reserve_url_pc_base: representative?.stock.reservePageUrlPC ?? null,

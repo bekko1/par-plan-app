@@ -140,7 +140,28 @@ export interface GoraPlan {
   caddie?: 0 | 1;
   cart?: 1 | 2 | 3 | 4;
   lunch?: 0 | 1;
-  calInfo: GoraPlanStock[];
+  /**
+   * 在庫情報。実際の GORA API は `callInfo`（単独オブジェクト）で返す
+   * （2026-12-16 の実測で確認。設計書の `calInfo`（配列）とは異なる）。
+   * 両方の形があり得るため、planStocks() で配列に揃えてから使うこと。
+   */
+  callInfo?: GoraPlanStock;
+  calInfo?: GoraPlanStock[] | GoraPlanStock;
+}
+
+/**
+ * プランの在庫情報を配列で返す。
+ * 実際の GORA API は在庫を `callInfo`（単独オブジェクト）で返す。
+ * `calInfo`（配列または単独オブジェクト）で返る場合にも対応する。
+ */
+export function planStocks(plan: GoraPlan): GoraPlanStock[] {
+  if (plan.callInfo != null && typeof plan.callInfo === "object") {
+    return [plan.callInfo];
+  }
+  const cal = plan.calInfo;
+  if (Array.isArray(cal)) return cal;
+  if (cal != null && typeof cal === "object") return [cal];
+  return [];
 }
 
 export interface GoraPlanSearchGolfCourse {
