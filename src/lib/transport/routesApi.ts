@@ -154,7 +154,8 @@ export async function computePreciseTransitRoute(
       "Content-Type": "application/json",
       "X-Goog-Api-Key": apiKey,
       "X-Goog-FieldMask":
-        "routes.*",
+        // 切り分け用: 公式ドキュメントの全フィールド指定 "*"
+        "*",
     },
     body: JSON.stringify({
       origin: {
