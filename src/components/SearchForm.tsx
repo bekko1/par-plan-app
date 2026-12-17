@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   DEPARTURE_PRESETS,
   RADIUS_OPTIONS,
@@ -12,17 +12,36 @@ import type { SearchParams } from "@/lib/ui/types";
 interface SearchFormProps {
   disabled: boolean;
   onSearch: (params: SearchParams) => void;
+  /**
+   * 検索済みの条件。比較ページから戻ったときの復元などで
+   * 親が検索条件を保持しているとき、入力欄もその条件に合わせる。
+   * 変わったときだけ反映するため、検索後の手入力は上書きしない。
+   */
+  initialParams?: SearchParams | null;
 }
 
 /**
  * ゴルフ場検索フォーム。出発地プリセット・プレー日・検索範囲を指定する。
  * 緯度経度の直接入力はなく、駅プリセットから選ぶ(検索半径の中心として使う)。
  */
-export default function SearchForm({ disabled, onSearch }: SearchFormProps) {
+export default function SearchForm({
+  disabled,
+  onSearch,
+  initialParams,
+}: SearchFormProps) {
   const firstPreset = DEPARTURE_PRESETS[0];
   const [departureId, setDepartureId] = useState(firstPreset?.id ?? "");
   const [playDate, setPlayDate] = useState(() => nextSaturdayISO());
   const [radius, setRadius] = useState<number>(50);
+
+  // 検索条件が親から渡されたら入力欄に反映する。
+  // (比較ページから戻って復元された場合など)
+  useEffect(() => {
+    if (!initialParams) return;
+    setDepartureId(initialParams.departureId);
+    setPlayDate(initialParams.playDate);
+    setRadius(initialParams.radius);
+  }, [initialParams]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
