@@ -101,6 +101,12 @@ export async function computePreciseRoute(
       travelMode: "DRIVE",
       routingPreference: "TRAFFIC_AWARE",
       extraComputations: ["TOLLS"],
+      // 日本の高速料金を返すには ETC パスの指定が必要な可能性があるため
+      // 検証用に JP_ETC を付ける(プレビュー専用の検証。main には含めない)。
+      routeModifiers: {
+        vehicleInfo: { emissionType: "GASOLINE" },
+        tollPasses: ["JP_ETC"],
+      },
       languageCode: "ja",
     }),
     cache: "no-store",
