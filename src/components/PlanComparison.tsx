@@ -275,7 +275,7 @@ export default function PlanComparison({
               km/L
             </label>
             <span className="text-neutral-400">
-              交通費は往復で試算。高速料金は精密計算でのみ表示します（ETC割引は反映されません）。
+              交通費は往復で試算。高速料金は精密計算でのみ表示します（ETC料金・参考値）。
             </span>
           </>
         ) : (
