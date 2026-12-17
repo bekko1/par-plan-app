@@ -303,7 +303,11 @@ export default function GolfSearchApp() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <div className="space-y-4">
-        <SearchForm disabled={status === "searching"} onSearch={handleSearch} />
+        <SearchForm
+          disabled={status === "searching"}
+          onSearch={handleSearch}
+          initialParams={lastSearch}
+        />
       </div>
 
       {status === "error" && error && (
